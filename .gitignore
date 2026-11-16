@@ -1,0 +1,26 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+.idea/
+.vscode/
+.zed/
+
+data/
+
+# cross-fitting outputs (teachers, soft-label datasets)
+runs/
+
+# Hugging Face cache (REVE weights, electrode positions)
+.cache/
+
+.ruff_cache/
+
+reve_eeg/
