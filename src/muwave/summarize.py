@@ -19,7 +19,7 @@ from muwave.models.students import STUDENTS
 
 
 POS_ORDER = ("none", "mlp", "reve")
-# Test balanced accuracy of the teachers (reve_eeg/EXPERIMENTS.md), drawn as reference lines.
+# Test balanced accuracy of the teachers (from the REVE fork's experiment log), drawn as reference lines.
 REFERENCES = {"REVE-Base teacher": 0.650, "15-teacher ensemble": 0.677}
 
 
@@ -51,8 +51,7 @@ def collect(exp_dir: Path) -> list[dict]:
         row["train_acc"] = np.mean([s["train"]["acc"] for s in seeds])
         row["test_nll"] = np.mean([s["test"]["nll"] for s in seeds])
         row["temperature"] = np.mean([s["temperature"] for s in seeds])
-        agreement = [s["teacher_agreement"]["test"]["agreement"] for s in seeds if "test" in s["teacher_agreement"]]
-        row["teacher_agreement"] = np.mean(agreement) if agreement else None
+        row["teacher_agreement"] = np.mean([s["teacher_agreement"]["test"]["agreement"] for s in seeds])
         row["best_epoch"] = np.mean([s["best_epoch"] for s in seeds])
         rows.append(row)
     return rows
@@ -65,12 +64,12 @@ def markdown(rows: list[dict]) -> str:
     best = max(row["test_balanced_acc_mean"] for row in rows)
     for row in rows:
         test = f"{row['test_balanced_acc_mean']:.3f} ± {row['test_balanced_acc_std']:.3f}"
-        agreement = "-" if row["teacher_agreement"] is None else f"{row['teacher_agreement']:.3f}"
         lines.append(
             f"| {row['model']} | {row['pos']} | {row['target']} | {row['n_params']:,} | {row['n_seeds']} | "
             f"{f'**{test}**' if row['test_balanced_acc_mean'] == best else test} | "
             f"{row['val_balanced_acc_mean']:.3f} ± {row['val_balanced_acc_std']:.3f} | {row['train_acc']:.3f} | "
-            f"{row['test_nll']:.3f} | {row['temperature']:.2f} | {agreement} | {row['best_epoch']:.0f} |",
+            f"{row['test_nll']:.3f} | {row['temperature']:.2f} | {row['teacher_agreement']:.3f} | "
+            f"{row['best_epoch']:.0f} |",
         )
     return "\n".join(lines)
 
