@@ -4,7 +4,7 @@ Adapted from https://github.com/wjq-learning/CBraMod (via the REVE fork's prepro
 The output is identical to that script, so teacher soft labels can be joined by key.
 
     uv run --extra prep python scripts/preprocess_physionet_mi.py \
-        --raw data/downstream/PhysioNet-MI/raw --out data/downstream/PhysioNet-MI/processed
+        --raw data/source/raw --out data/source/processed
 
 Subjects S001..S109 sorted by name: first 70 train, next 19 val, last 20 test. Motor imagery runs only:
 04/08/12 (left fist, right fist -> labels 0, 1) and 06/10/14 (both fists, both feet -> labels 2, 3); rest (T0) is

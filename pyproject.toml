@@ -8,7 +8,6 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
-    "lmdb>=3.0.0",
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
     "torch>=2.15.0",
@@ -16,6 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 prep = [
+    "lmdb>=3.0.0",
     "mne>=1.13.2",
 ]
 

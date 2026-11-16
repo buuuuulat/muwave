@@ -116,9 +116,7 @@ def final_metrics(logits: dict[str, np.ndarray], data: dict[str, Split]) -> dict
     out["temperature"] = temperature
     out["test_calibrated"] = classification_metrics(softmax(logits["test"], temperature), labels["test"])
     out["teacher_agreement"] = {
-        name: teacher_agreement(softmax(logits[name]), split.teacher.cpu().numpy())
-        for name, split in data.items()
-        if split.teacher is not None
+        name: teacher_agreement(softmax(logits[name]), split.teacher.cpu().numpy()) for name, split in data.items()
     }
     return out
 
@@ -256,8 +254,7 @@ def parse_args() -> argparse.Namespace:
 
     io = parser.add_argument_group("data and output")
     io.add_argument("--exp", default="students", help="experiment name: runs go to <runs-dir>/<exp>/")
-    io.add_argument("--data-root", type=Path, default=Path("data/downstream/PhysioNet-MI"))
-    io.add_argument("--soft-labels", type=Path, default=None, help="teacher labels dir [<data-root>/soft_labels_ens3]")
+    io.add_argument("--data", type=Path, default=Path("data/physionet_mi"), help="dataset folder")
     io.add_argument("--runs-dir", type=Path, default=Path("runs"))
     io.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     io.add_argument("--overwrite", action="store_true", help="retrain runs that are already finished")
@@ -266,7 +263,6 @@ def parse_args() -> argparse.Namespace:
     io.add_argument("--smoke", action="store_true", help="2 epochs on 256 trials, one seed: checks the pipeline")
     args = parser.parse_args()
 
-    args.soft_labels = args.soft_labels or args.data_root / "soft_labels_ens3"
     if not all(0 <= alpha <= 1 for alpha in args.alpha):
         parser.error("--alpha must be in [0, 1]")
     if args.smoke:
@@ -287,10 +283,8 @@ def main():
     if args.device == "mps":
         print("WARNING: with torch 2.15 EEGNet outputs are wrong on MPS for batches of 32+ trials; use cuda or cpu")
 
-    data, summary = load_data(args.data_root, args.soft_labels, limit=256 if args.smoke else None)
+    data, summary = load_data(args.data, limit=256 if args.smoke else None)
     print("\n".join(summary))
-    if max(args.alpha) > 0 and data["train"].teacher is None:
-        sys.exit(f"alpha > 0 needs teacher labels, but {args.soft_labels / 'train_oof.npz'} does not exist")
     data = {name: split.to(args.device) for name, split in data.items()}
     montage = load_montage().to(args.device)
     if len(montage) != data["train"].x.shape[1]:
