@@ -24,3 +24,8 @@ runs/
 .ruff_cache/
 
 reve_eeg/
+
+claude-context.md
+
+# stdout of the sweeps (EXPERIMENTS.md commands)
+logs/

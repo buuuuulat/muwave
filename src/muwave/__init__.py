@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from muwave!")
+"""MuWave: distilling the REVE EEG foundation model into tiny students."""

@@ -1,20 +1,34 @@
 [project]
 name = "muwave"
 version = "0.1.0"
-description = "Add your description here"
+description = "Distilling the REVE EEG foundation model into tiny students"
 readme = "README.md"
 authors = [
     { name = "buuuuulat", email = "shikhsaidov@proton.me" }
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "lmdb>=3.0.0",
+    "matplotlib>=3.11.2",
     "numpy>=2.5.4",
     "torch>=2.15.0",
 ]
 
-[project.scripts]
-muwave = "muwave:main"
+[project.optional-dependencies]
+prep = [
+    "mne>=1.13.2",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+extend-select = ["ARG", "C90", "COM", "C4", "E", "F", "I", "PL", "SIM", "TID", "W"]
+ignore = ["PLR2004", "COM812", "PLR09", "C901"]  # magic values, formatter conflict, size limits
+
+[tool.ruff.lint.isort]
+lines-after-imports = 2
