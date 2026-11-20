@@ -9,8 +9,10 @@ Every student maps `x` [B, C, T] (EEG trial) and `pos` [C, 3] (electrode xyz in 
 `python -m muwave.models.students` prints the parameter count of every size and position mode.
 """
 
+import json
 import math
 from itertools import count
+from pathlib import Path
 
 import torch
 import torch.nn.functional as F
@@ -247,7 +249,8 @@ class MiniREVE(nn.Module):
         self.query = nn.Parameter(torch.randn(dim))
         self.head = nn.Sequential(RMSNorm(dim), nn.Dropout(dropout), nn.Linear(dim, n_classes))
 
-    def forward(self, x: torch.Tensor, pos: torch.Tensor) -> torch.Tensor:
+    def encode(self, x: torch.Tensor, pos: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Tokens after the transformer [B, C * P, D] and their pooling weights [B, C * P] (channel-major order)."""
         patches = x.unfold(-1, self.patch_size, self.patch_step)  # [B, C, P, patch_size]
         tokens = self.patch_embed(patches)  # [B, C, P, D]
         if self.pos_encoding is not None:
@@ -256,7 +259,10 @@ class MiniREVE(nn.Module):
         for attention, feed_forward in self.blocks:
             tokens = tokens + attention(tokens)
             tokens = tokens + feed_forward(tokens)
-        weights = (tokens @ self.query / tokens.shape[-1] ** 0.5).softmax(dim=1)  # [B, C * P]
+        return tokens, (tokens @ self.query / tokens.shape[-1] ** 0.5).softmax(dim=1)
+
+    def forward(self, x: torch.Tensor, pos: torch.Tensor) -> torch.Tensor:
+        tokens, weights = self.encode(x, pos)
         return self.head((weights[..., None] * tokens).sum(1))
 
 
@@ -284,6 +290,14 @@ def pos_modes(name: str) -> tuple[str, ...]:
 def build_student(name: str, pos: str = "none", **kwargs) -> nn.Module:
     cls, config = STUDENTS[name]
     return cls(pos=pos, **config, **kwargs)
+
+
+def load_student(run_dir: Path) -> nn.Module:
+    """The student of a finished training run (`runs/<exp>/<run>/seed<s>/`) at its best checkpoint, in eval mode."""
+    config = json.loads((run_dir / "config.json").read_text())
+    model = build_student(config["model"], config["pos"])
+    model.load_state_dict(torch.load(run_dir / "model_best.pt", map_location="cpu"))
+    return model.eval()
 
 
 def count_params(model: nn.Module) -> int:

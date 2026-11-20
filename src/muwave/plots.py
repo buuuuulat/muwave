@@ -279,8 +279,8 @@ def plot_summary(rows: list[dict], path: str, title: str = "", refs: dict[str, f
 
     rows: one dict per (model, pos, target) with keys family, pos, target, n_params, n_seeds,
     test_balanced_acc_mean, test_balanced_acc_std (other keys are ignored).
-    One line per (family, pos): hue = family, marker and line style = pos mode. Points of different lines are
-    dodged slightly along x so that their error bars do not overlap.
+    Panels share both axes. One line per (family, pos): hue = family, marker and line style = pos mode. Points of
+    different lines are dodged slightly along x so that their error bars do not overlap.
     refs: label -> balanced accuracy, drawn as horizontal reference lines labelled at the right edge.
     """
     refs = refs or {}
@@ -292,7 +292,13 @@ def plot_summary(rows: list[dict], path: str, title: str = "", refs: dict[str, f
 
     with plt.rc_context(STYLE):
         fig, axes = plt.subplots(
-            1, len(targets), figsize=(1.6 + 3.4 * len(targets), 4.4), sharey=True, squeeze=False, layout="constrained"
+            1,
+            len(targets),
+            figsize=(1.6 + 3.4 * len(targets), 4.4),
+            sharex=True,
+            sharey=True,
+            squeeze=False,
+            layout="constrained",
         )
         for ax, target in zip(axes[0], targets):
             for family, pos in lines:

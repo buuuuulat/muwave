@@ -15,6 +15,7 @@ from muwave.metrics import classification_metrics
 
 SCALE = 100.0  # trials are stored in microvolts; the REVE teachers were fed uV / 100 and so are the students
 SPLITS = ("train", "val", "test")
+MONTAGE = Path(__file__).with_name("montage.json")
 
 
 @dataclass
@@ -37,8 +38,12 @@ class Split:
 
 def load_montage() -> torch.Tensor:
     """Electrode xyz in meters [C, 3], in the channel order of the trials (from the REVE position bank)."""
-    with open(Path(__file__).with_name("montage.json")) as f:
-        return torch.tensor(list(json.load(f).values()), dtype=torch.float32)
+    return torch.tensor(list(json.loads(MONTAGE.read_text()).values()), dtype=torch.float32)
+
+
+def electrode_names() -> list[str]:
+    """Electrode names in the channel order of the trials."""
+    return list(json.loads(MONTAGE.read_text()))
 
 
 def load_split(path: Path, limit: int | None = None) -> Split:

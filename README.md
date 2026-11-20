@@ -6,7 +6,9 @@ Distilling the REVE EEG foundation model (69M parameters) into tiny students on 
 - `src/muwave/models/students.py`: all students (EEGNet, MiniREVE) and their position-encoding variants.
 - `src/muwave/train.py`: training and distillation sweeps; `src/muwave/summarize.py`: results table over seeds.
 - `src/muwave/data.py`, `metrics.py`, `plots.py`: data loading and checks, metrics, diagnostics plots.
-- `scripts/`: building the dataset folder (`preprocess_physionet_mi.py`, then `build_dataset.py`).
+- `scripts/`: building the dataset folder (`preprocess_physionet_mi.py`, then `build_dataset.py`), the paper's
+  figures (`plot_main_figure.py`), and what the trained students look at (`plot_pooling_attention.py`,
+  `check_input_reliance.py`).
 
 Data: training reads only `data/physionet_mi/` (trials and teacher labels, 1.9 GB). `data/source/` holds what
 it is built from and `data/teachers/` the archived teacher runs; neither is needed on the training machine.
