@@ -287,15 +287,17 @@ def pos_modes(name: str) -> tuple[str, ...]:
     return STUDENTS[name][0].pos_modes
 
 
-def build_student(name: str, pos: str = "none", **kwargs) -> nn.Module:
+def build_student(name: str, pos: str = "none", *, n_times: int = 800, **kwargs) -> nn.Module:
     cls, config = STUDENTS[name]
+    if cls is EEGNet:
+        kwargs["n_times"] = n_times
     return cls(pos=pos, **config, **kwargs)
 
 
 def load_student(run_dir: Path) -> nn.Module:
     """The student of a finished training run (`runs/<exp>/<run>/seed<s>/`) at its best checkpoint, in eval mode."""
     config = json.loads((run_dir / "config.json").read_text())
-    model = build_student(config["model"], config["pos"])
+    model = build_student(config["model"], config["pos"], n_times=config.get("n_times", 800))
     model.load_state_dict(torch.load(run_dir / "model_best.pt", map_location="cpu"))
     return model.eval()
 

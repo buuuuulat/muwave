@@ -18,7 +18,7 @@ import numpy as np
 import torch
 from matplotlib.colors import LinearSegmentedColormap, Normalize
 
-from muwave.data import electrode_names, load_montage, load_split
+from muwave.data import electrode_names, load_montage, load_split, trial_window
 from muwave.models.students import MiniREVE, load_student
 from muwave.plots import BASELINE, INK, INK_2, INK_MUTED, STYLE
 
@@ -77,6 +77,8 @@ def main():
     args = parser.parse_args()
 
     test, montage, names = load_split(args.data / "test.npz"), load_montage(), electrode_names()
+    window = trial_window(args.data)
+    start = window["start_sample"] / window["sfreq"]
     runs = {}  # configuration -> [(seed dir, model)]
     for path in sorted(args.exp_dir.glob("*/seed*/model_best.pt")):
         model = load_student(path.parent)
@@ -107,9 +109,8 @@ def main():
                     norm,
                 )
                 step = model.patch_step / model.patch_size  # start of every patch in seconds, for 1 s patches
-                bars.set_xticks(
-                    range(len(bars.patches)), [f"{i * step:g}–{i * step + 1:g} s" for i in range(len(bars.patches))]
-                )
+                offsets = [start + i * step for i in range(weights.shape[-1])]
+                bars.set_xticks(range(len(offsets)), [f"{t:g}–{t + 1:g} s" for t in offsets])
                 print(f"{config}/{run_dir.name}: {used:.0f} tokens used, first patch {weights.mean(0).sum(0)[0]:.0%}")
         colorbar = fig.colorbar(
             plt.cm.ScalarMappable(norm, cmap),

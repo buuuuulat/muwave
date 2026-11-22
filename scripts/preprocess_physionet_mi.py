@@ -1,7 +1,8 @@
 """Preprocess the PhysioNet EEG Motor Movement/Imagery dataset (eegmmidb) into an LMDB of 4 s motor imagery trials.
 
 Adapted from https://github.com/wjq-learning/CBraMod (via the REVE fork's preprocessing_physio.py, "reve" variant).
-The output is identical to that script, so teacher soft labels can be joined by key.
+The default 4 s window uses the original trial keys and signal. With --drop-first-second the same keys map
+to samples [200, 800) for a new teacher cross-fit.
 
     uv run --extra prep python scripts/preprocess_physionet_mi.py \
         --raw data/source/raw --out data/source/processed
@@ -14,8 +15,12 @@ pickle.dumps({"train": [...], "val": [...], "test": [...]}) with the keys in ins
 """
 
 import argparse
+import hashlib
+import json
 import os
 import pickle
+import subprocess
+from pathlib import Path
 
 import lmdb
 import mne
@@ -98,6 +103,36 @@ CHANNELS = [
 SFREQ = 200
 N_SAMPLES = 800  # 4 s at 200 Hz
 MAP_SIZE = 8 << 30  # the full dataset takes about 4.2 GB
+SUBJECTS = [f"S{i:03d}" for i in range(1, 110)]
+SOURCE = "https://physionet.org/files/eegmmidb/1.0.0"
+
+
+def download_runs(raw: Path):
+    """Fetch the six imagery EDFs per subject and verify them against the release checksums."""
+    raw.mkdir(parents=True, exist_ok=True)
+
+    def fetch(relative: str, destination: Path):
+        subprocess.run(["curl", "-fsSL", "--retry", "4", "-o", str(destination), f"{SOURCE}/{relative}"], check=True)
+
+    sums = raw / "SHA256SUMS.txt"
+    if not sums.exists():
+        partial = sums.with_suffix(".part")
+        fetch(sums.name, partial)
+        partial.replace(sums)
+    hashes = {name: digest for digest, name in (line.split(maxsplit=1) for line in sums.read_text().splitlines())}
+    for subject in SUBJECTS:
+        (raw / subject).mkdir(exist_ok=True)
+        for run in RUNS:
+            name = f"{subject}/{subject}R{run}.edf"
+            path = raw / name
+            if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == hashes[name]:
+                continue
+            partial = path.with_suffix(".edf.part")
+            fetch(name, partial)
+            if hashlib.sha256(partial.read_bytes()).hexdigest() != hashes[name]:
+                raise ValueError(f"Checksum mismatch for {name}")
+            partial.replace(path)
+        print(f"Verified EDFs for {subject}", flush=True)
 
 
 def load_run(path: str):
@@ -119,14 +154,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--raw", required=True, help="directory with the subject folders S001..S109")
     parser.add_argument("--out", required=True, help="output LMDB directory (must be empty or missing)")
+    parser.add_argument("--download", action="store_true", help="download missing imagery EDFs and verify checksums")
+    parser.add_argument("--drop-first-second", action="store_true", help="keep samples [200, 800) of each 4 s epoch")
     args = parser.parse_args()
 
     if os.path.isdir(args.out) and os.listdir(args.out):
         raise SystemExit(f"output directory {args.out} is not empty")
     os.makedirs(args.out, exist_ok=True)
     mne.set_log_level("WARNING")
+    if args.download:
+        download_runs(Path(args.raw))
 
     subjects = sorted(d for d in os.listdir(args.raw) if d.startswith("S") and len(d) == 4)
+    if args.drop_first_second and subjects != SUBJECTS:
+        raise ValueError("The cropped experiment requires subjects S001 through S109")
+    start = SFREQ if args.drop_first_second else 0
     splits = {"train": subjects[:70], "val": subjects[70:89], "test": subjects[89:109]}
     keys = {split: [] for split in splits}
 
@@ -136,6 +178,8 @@ def main():
             for run in RUNS:
                 path = os.path.join(args.raw, subject, f"{subject}R{run}.edf")
                 if not os.path.exists(path):
+                    if args.drop_first_second:
+                        raise FileNotFoundError(path)
                     print(f"{path} does not exist, skipping")
                     continue
                 data, events = load_run(path)
@@ -145,14 +189,22 @@ def main():
                             continue
                         key = f"{subject}R{run}-{i}"
                         label = event - 2 if run in LEFT_RIGHT_RUNS else event
+                        if sample.shape != (len(CHANNELS), N_SAMPLES):
+                            raise ValueError(f"{key}: unexpected trial shape {sample.shape}")
+                        sample = sample[:, start:]
                         txn.put(key.encode(), pickle.dumps({"sample": sample, "label": label}))
                         keys[split].append(key)
             print(f"{split} {subject}: {len(keys[split])} {split} trials so far")
 
+    counts = {split: len(k) for split, k in keys.items()}
+    if args.drop_first_second and counts != {"train": 6300, "val": 1734, "test": 1803}:
+        raise ValueError(f"Trial counts differ from students_v2: {counts}")
     with db.begin(write=True) as txn:
         txn.put(b"__keys__", pickle.dumps(keys))
     db.close()
-    print({split: len(k) for split, k in keys.items()})
+    window = {"start_sample": start, "stop_sample": N_SAMPLES, "sfreq": SFREQ}
+    (Path(args.out) / "window.json").write_text(json.dumps(window) + "\n")
+    print(counts, window)
 
 
 if __name__ == "__main__":

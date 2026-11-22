@@ -131,7 +131,8 @@ def train_run(run_dir: Path, config: dict, data: dict[str, Split], montage: torc
     torch.manual_seed(seed)
     generator = torch.Generator().manual_seed(seed)  # batch order and mixup
 
-    model = build_student(config["model"], config["pos"]).to(args.device)
+    config["n_times"] = data["train"].x.shape[-1]
+    model = build_student(config["model"], config["pos"], n_times=config["n_times"]).to(args.device)
     config["n_params"] = count_params(model)
     (run_dir / "config.json").write_text(json.dumps(config, indent=2))
     log(f"{config['run']}: {config['n_params']:,} parameters, target {config['target']} (alpha {alpha:g}) -> {run_dir}")
@@ -284,6 +285,10 @@ def main():
         print("WARNING: with torch 2.15 EEGNet outputs are wrong on MPS for batches of 32+ trials; use cuda or cpu")
 
     data, summary = load_data(args.data, limit=256 if args.smoke else None)
+    refs = args.data / "teacher_references.json"
+    if refs.exists():
+        exp_dir.mkdir(parents=True, exist_ok=True)
+        (exp_dir / refs.name).write_text(refs.read_text())
     print("\n".join(summary))
     data = {name: split.to(args.device) for name, split in data.items()}
     montage = load_montage().to(args.device)

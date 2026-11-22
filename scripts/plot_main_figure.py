@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 
 from muwave.plots import FAMILY_COLORS, INK, INK_2, INK_MUTED, POS_LINESTYLES, POS_MARKERS, STYLE, SURFACE
-from muwave.summarize import REFERENCES
+from muwave.summarize import REFERENCES, teacher_references
 
 
 # (family, pos, target) -> label, in legend order; configurations missing from the summary are skipped
@@ -73,7 +73,7 @@ def marker_style(family: str, pos: str, target: str) -> dict:
     }
 
 
-def plot_lines(rows: list[dict], seeds: str, path: Path):
+def plot_lines(rows: list[dict], seeds: str, path: Path, refs: dict[str, float]):
     fig, ax = plt.subplots(figsize=(7.6, 5.0), layout="constrained")
     for family, pos, target in SERIES:
         pts = sorted(
@@ -89,7 +89,7 @@ def plot_lines(rows: list[dict], seeds: str, path: Path):
                 label=label((family, pos, target)),
                 **marker_style(family, pos, target),
             )
-    for name, value in REFERENCES.items():
+    for name, value in refs.items():
         ax.axhline(value, color=INK_MUTED, linestyle="--", linewidth=1, zorder=1)
         ax.annotate(
             f"{name} {value:.3f}",
@@ -123,7 +123,7 @@ def plot_lines(rows: list[dict], seeds: str, path: Path):
     save(fig, path)
 
 
-def plot_dots(rows: list[dict], seeds: str, path: Path):
+def plot_dots(rows: list[dict], seeds: str, path: Path, refs: dict[str, float]):
     entries = sorted(series_rows(rows), key=lambda e: float(e[2]["test_balanced_acc_mean"]))
     fig, ax = plt.subplots(figsize=(7.6, 0.8 + 0.3 * len(entries)), layout="constrained")
     for y, ((family, pos, target), _, r) in enumerate(entries):
@@ -147,10 +147,10 @@ def plot_dots(rows: list[dict], seeds: str, path: Path):
     ax.grid(axis="y", visible=False)
     ax.set_ylim(-0.7, len(entries) - 0.3)
 
-    for name, value in REFERENCES.items():
+    for name, value in refs.items():
         ax.axvline(value, color=INK_MUTED, linestyle="--", linewidth=1, zorder=1)
         # the lower reference is labelled to the left of its line, the higher to the right, so they never overlap
-        right = value == max(REFERENCES.values())
+        right = value == max(refs.values())
         ax.annotate(
             f"{name} {value:.3f}",
             (value, 1),
@@ -162,7 +162,10 @@ def plot_dots(rows: list[dict], seeds: str, path: Path):
             fontsize=7.5,
             color=INK_2,
         )
-    ax.set_xlim(0.565, 0.69)
+    if refs == REFERENCES:
+        ax.set_xlim(0.565, 0.69)
+    else:
+        ax.margins(x=0.18)
     ax.set_xlabel(f"test balanced accuracy, mean ± std over {seeds} seeds (chance 0.25)")
     fig.supxlabel(note(), x=0.01, ha="left", fontsize=7.5, color=INK_2)
     fig.suptitle(SUBTITLE, x=0.01, ha="left", color=INK, fontsize=10, fontweight="bold")
@@ -183,9 +186,10 @@ def main():
     with open(exp_dir / "summary.csv") as f:
         rows = list(csv.DictReader(f))
     seeds = "/".join(sorted({r["n_seeds"] for r in rows}))
+    refs = teacher_references(exp_dir)
     with plt.rc_context(STYLE):
-        plot_lines(rows, seeds, exp_dir / "main_figure")
-        plot_dots(rows, seeds, exp_dir / "main_dotplot")
+        plot_lines(rows, seeds, exp_dir / "main_figure", refs)
+        plot_dots(rows, seeds, exp_dir / "main_dotplot", refs)
 
 
 if __name__ == "__main__":

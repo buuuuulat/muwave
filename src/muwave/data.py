@@ -18,6 +18,12 @@ SPLITS = ("train", "val", "test")
 MONTAGE = Path(__file__).with_name("montage.json")
 
 
+def trial_window(root: Path) -> dict[str, int]:
+    """Cue-relative sample indices. The original release predates window.json."""
+    path = root / "window.json"
+    return json.loads(path.read_text()) if path.exists() else {"start_sample": 0, "stop_sample": 800, "sfreq": 200}
+
+
 @dataclass
 class Split:
     x: torch.Tensor  # [N, C, T] float32, uV / SCALE
@@ -61,6 +67,9 @@ def load_data(root: Path, limit: int | None = None) -> tuple[dict[str, Split], l
     if not (root / "train.npz").exists():
         raise FileNotFoundError(f"{root}/train.npz not found: copy the dataset folder here (see EXPERIMENTS.md)")
     splits = {name: load_split(root / f"{name}.npz", limit) for name in SPLITS}
+    window = trial_window(root)
+    if splits["train"].x.shape[-1] != window["stop_sample"] - window["start_sample"]:
+        raise ValueError(f"{root}: trial length disagrees with the cue-relative window {window}")
     check_data(splits)
 
     summary = []

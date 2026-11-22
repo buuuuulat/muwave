@@ -10,7 +10,11 @@ Distilling the REVE EEG foundation model (69M parameters) into tiny students on 
   figures (`plot_main_figure.py`), and what the trained students look at (`plot_pooling_attention.py`,
   `check_input_reliance.py`).
 
-Data: training reads only `data/physionet_mi/` (trials and teacher labels, 1.9 GB). `data/source/` holds what
+For the new **1–4 s** experiment, follow the two GPU stages in
+[EXPERIMENTS.md](EXPERIMENTS.md#2026-11-21--retraining-on-14-s-after-the-cue). The first prepares the EDFs, trains
+the cross-fitted teachers and packages the results. Start the second after reviewing the teachers.
+
+For the original **0–4 s** students, training reads only `data/physionet_mi/` (trials and teacher labels, 1.9 GB). `data/source/` holds what
 it is built from and `data/teachers/` the archived teacher runs; neither is needed on the training machine.
 
 ```bash

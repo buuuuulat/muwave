@@ -23,6 +23,11 @@ POS_ORDER = ("none", "mlp", "reve")
 REFERENCES = {"REVE-Base teacher": 0.650, "15-teacher ensemble": 0.677}
 
 
+def teacher_references(exp_dir: Path) -> dict[str, float]:
+    path = exp_dir / "teacher_references.json"
+    return json.loads(path.read_text()) if path.exists() else REFERENCES
+
+
 def mean_std(values: list[float]) -> tuple[float, float]:
     return float(np.mean(values)), float(np.std(values, ddof=1)) if len(values) > 1 else 0.0
 
@@ -91,7 +96,9 @@ def main(argv: list[str] | None = None):
         writer.writeheader()
         writer.writerows(rows)
     try:
-        plots.plot_summary(rows, exp_dir / "summary.png", f"{exp_dir.name}: test balanced accuracy", REFERENCES)
+        plots.plot_summary(
+            rows, exp_dir / "summary.png", f"{exp_dir.name}: test balanced accuracy", teacher_references(exp_dir)
+        )
     except Exception as error:  # noqa: BLE001
         print(f"WARNING: summary plot failed: {error!r}")
     print(f"\nsummary.md, summary.csv and summary.png saved to {exp_dir}")

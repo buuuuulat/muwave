@@ -228,7 +228,20 @@ The sign of that one number in the first second separates left from right fist w
   (0.24-0.27). With the other three seconds swapped, they lose 0.00-0.05.
 - **Every model follows the rim electrodes.** Swapping 11 of the 64 electrodes brings accuracy to 0.27-0.35.
   Swapping 11 motor electrodes costs MiniREVE nothing and EEGNet 0.02-0.07. The exception is `eegnet-4k mlp`
-  (−0.19 to −0.20), which has not been looked into.
+  (−0.19 to −0.20), which is not about motor imagery: see the same-class control below.
+- **Same-class control** (`--same-class`: the other trial has the same class, so the swapped part keeps its
+  class information and only stops belonging to the same recording as the rest).
+  - Time windows: every configuration stays within 0.03 of intact.
+  - MiniREVE and EEGNet `pos=none`: rim 0.56-0.63, motor 0.56-0.61, close to intact. Their falls in the table
+    above are the class information of the swapped electrodes.
+  - EEGNet `pos=mlp` stays broken: `eegnet-4k mlp` gives 0.33-0.35 (rim) and 0.44 (motor), `eegnet-17k mlp`
+    0.50-0.51 (rim). The MLP makes the filters smooth gradients across the whole head, which need all
+    electrodes from the same recording. One-off checks, not in the script: a linear function of xyz explains
+    40-90% of a filter's weight variance (2-6% with free weights), the motor group holds 14-17% of the weight
+    energy (uniform is 17%), and swapping 11 posterior electrodes hurts `eegnet-4k mlp` more (0.37) than
+    the motor ones.
+  - So for `pos=mlp` the two electrode columns overstate the reliance on those electrodes; the time columns
+    hold. To check later: an `mlp` EEGNet may be more sensitive to one bad channel.
 - **The likely cause is eye movement toward the cue.** In PhysioNet-MI the target appears on the left, right,
   top or bottom of the screen. A ±20 µV shift of opposite sign at F7 and F8 that lasts one second is what a
   horizontal saccade looks like. This is an interpretation: the dataset has no EOG channel to confirm it.
@@ -239,11 +252,67 @@ The sign of that one number in the first second separates left from right fist w
   second or the rim electrodes. The REVE teachers were not tested (no checkpoints here); EEGNet shows the same
   pattern when trained on the true labels alone, so the cue is in the data, not only in the teacher.
 
+## 2026-11-21 · Retraining on 1–4 s after the cue
+
+**Planned experiment.** Train and evaluate on samples `[200:800]` of the original 200 Hz epochs. The crop
+happens after the original continuous filtering and resampling, before writing the teacher LMDB. This keeps
+trial IDs, all 64 channels and the 70/19/20 subject split comparable with `students_v2`. Each model receives
+600 samples. Eye activity lasting beyond 1 s and filter transients can still contribute to the retained signal.
+
+**Server setup.** Run from the updated MuWave project on Linux x86-64 with an NVIDIA GPU, a driver compatible
+with the locked PyTorch builds, Bash, `uv`, `git`, `curl`, `flock` and `tar`. The server needs access to the
+REVE fork on GitHub, PhysioNet, PyPI and the Hugging Face repositories `brain-bzh/reve-base` and
+`brain-bzh/reve-positions`. Supply an authorized `HF_TOKEN` or an existing Hugging Face login for the weights.
+Allow space for two Python environments, the EDFs, the LMDB, 15 checkpoints and the downloadable bundle.
+To copy the current working tree's code from the Mac to an existing server project directory:
+
+```bash
+rsync -avR --exclude '__pycache__' .python-version pyproject.toml uv.lock README.md EXPERIMENTS.md src/ scripts/ USER@GPU:/path/to/muwave/
+```
+
+**1. Prepare data and train the teachers** on the server.
+
+```bash
+bash scripts/physionet_1s4s.sh teachers
+```
+
+The script downloads and checksum-verifies the six imagery EDFs for every subject, reusing existing files.
+It builds `data/source/processed_1s4s/` and checks the original split sizes of 6,300/1,734/1,803 trials.
+The pinned REVE fork trains from pretrained REVE-Base with the original recipe (linear probing up to 20 epochs,
+fine-tuning up to 10, mixup in both stages, attention pooling on the last encoder layer). Each seed (0, 1, 2) fits five
+teachers grouped by training subject. Validation balanced accuracy selects the checkpoint. Each training trial
+receives an out-of-fold prediction per seed. Temperature is fitted on the out-of-fold logits within each seed.
+Validation and test receive the mean probabilities over folds and seeds.
+
+The command stops after writing `runs/physionet_1s4s_teachers.tar`. The archive contains both directories below.
+
+- `runs/teachers_1s4s/seed{0,1,2}/` with the five checkpoints per seed, fold assignments, resolved configs,
+  logs, plots and keyed probabilities.
+- `data/physionet_mi_1s4s/` with the three student splits and their new targets. Start the review with
+  `README.md` here for out-of-fold, validation and test balanced accuracy, NLL and confidence per seed and
+  for their mean. Chance balanced accuracy is 0.25. The 0–4 s ensemble reached 0.677 on test.
+
+To retrieve the bundle on the Mac, run `rsync -avP USER@GPU:/path/to/muwave/runs/physionet_1s4s_teachers.tar ./`.
+On another server with the updated code, extract the bundle in the project root with
+`tar -xf /path/to/physionet_1s4s_teachers.tar` before stage 2. Rerunning stage 1 on the training server skips
+finished teacher seeds and restarts an interrupted seed.
+
+**2. Train the students** after reviewing the teacher results.
+
+```bash
+bash scripts/physionet_1s4s.sh students
+```
+
+The sweep repeats the 14 configurations in `students_v2`, with seeds 0, 1, 2 (42 runs). EEGNet 4k/17k uses
+`none` and `mlp`, each with hard targets and KD 0.5. MiniREVE 4k/17k/68k uses `mlp` and `reve` with KD 1.
+EEGNet's flattened classifier is smaller on 600 samples. The run configs record the actual parameter counts.
+Find the tables and figures in `runs/students_v2_1s4s/`. Their teacher reference is the measured 1–4 s ensemble.
+
 ## TODO
 
 - [x] Run `students_v2`, fill in its table.
-- [ ] Decide what the benchmark measures (waiting for the co-authors, 2026-11-20). Options: retrain the
-      students on 1-4 s only, without the rim electrodes, or both; add other datasets.
+- [ ] Review the 1–4 s teachers, then run the matched student comparison. Other possible controls include
+      removing rim electrodes and adding other datasets.
 - [ ] Requested comparison, `students_v3`, on hold until the decision above:
   - a bigger MiniREVE: dim 64, depth 6, 4 heads, FF 128 (260k parameters, 4x `reve-68k`). "Less FF, more
     layers" at the current budget would be dim 32, depth 8, FF 32 (65k);
