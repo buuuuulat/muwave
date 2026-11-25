@@ -135,8 +135,8 @@ def download_runs(raw: Path):
         print(f"Verified EDFs for {subject}", flush=True)
 
 
-def load_run(path: str):
-    """Returns the epochs of one run as (data [n_epochs, 64, 800] in uV, event codes [n_epochs])."""
+def continuous_run(path: str | Path):
+    """Filter and resample an entire EDF before any cue-relative slicing."""
     raw = mne.io.read_raw_edf(path, preload=True)
     raw.pick_channels(CHANNELS, ordered=True)
     if raw.info["bads"]:
@@ -145,6 +145,12 @@ def load_run(path: str):
     raw.filter(l_freq=0.3, h_freq=None)
     raw.notch_filter(60)
     raw.resample(SFREQ)
+    return raw
+
+
+def load_run(path: str):
+    """Returns the epochs of one run as (data [n_epochs, 64, 800] in uV, event codes [n_epochs])."""
+    raw = continuous_run(path)
     events, event_id = mne.events_from_annotations(raw)
     epochs = mne.Epochs(raw, events, event_id, tmin=0, tmax=4.0 - 1.0 / raw.info["sfreq"], baseline=None, preload=True)
     return epochs.get_data(units="uV")[:, :, -N_SAMPLES:], epochs.events[:, 2]

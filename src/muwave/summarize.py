@@ -56,7 +56,8 @@ def collect(exp_dir: Path) -> list[dict]:
         row["train_acc"] = np.mean([s["train"]["acc"] for s in seeds])
         row["test_nll"] = np.mean([s["test"]["nll"] for s in seeds])
         row["temperature"] = np.mean([s["temperature"] for s in seeds])
-        row["teacher_agreement"] = np.mean([s["teacher_agreement"]["test"]["agreement"] for s in seeds])
+        agreements = [s["teacher_agreement"]["test"]["agreement"] for s in seeds if "teacher_agreement" in s]
+        row["teacher_agreement"] = np.mean(agreements) if agreements else None
         row["best_epoch"] = np.mean([s["best_epoch"] for s in seeds])
         rows.append(row)
     return rows
@@ -69,11 +70,12 @@ def markdown(rows: list[dict]) -> str:
     best = max(row["test_balanced_acc_mean"] for row in rows)
     for row in rows:
         test = f"{row['test_balanced_acc_mean']:.3f} ± {row['test_balanced_acc_std']:.3f}"
+        agreement = "—" if row["teacher_agreement"] is None else f"{row['teacher_agreement']:.3f}"
         lines.append(
             f"| {row['model']} | {row['pos']} | {row['target']} | {row['n_params']:,} | {row['n_seeds']} | "
             f"{f'**{test}**' if row['test_balanced_acc_mean'] == best else test} | "
             f"{row['val_balanced_acc_mean']:.3f} ± {row['val_balanced_acc_std']:.3f} | {row['train_acc']:.3f} | "
-            f"{row['test_nll']:.3f} | {row['temperature']:.2f} | {row['teacher_agreement']:.3f} | "
+            f"{row['test_nll']:.3f} | {row['temperature']:.2f} | {agreement} | "
             f"{row['best_epoch']:.0f} |",
         )
     return "\n".join(lines)
@@ -97,7 +99,8 @@ def main(argv: list[str] | None = None):
         writer.writerows(rows)
     try:
         plots.plot_summary(
-            rows, exp_dir / "summary.png", f"{exp_dir.name}: test balanced accuracy", teacher_references(exp_dir)
+            rows, exp_dir / "summary.png", f"{exp_dir.name}: test balanced accuracy",
+            teacher_references(exp_dir) if any(row["teacher_agreement"] is not None for row in rows) else {},
         )
     except Exception as error:  # noqa: BLE001
         print(f"WARNING: summary plot failed: {error!r}")

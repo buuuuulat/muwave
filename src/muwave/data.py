@@ -1,9 +1,10 @@
-"""PhysioNet-MI for the students: trials with REVE teacher labels (data/physionet_mi/) and the electrode montage.
+"""PhysioNet-MI trials from a teacher-labelled NPZ dataset or a supervised LMDB, and the electrode montage.
 
 The whole dataset is loaded into memory as tensors (2 GB), so training needs no DataLoader.
 """
 
 import json
+import pickle
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,13 +30,14 @@ class Split:
     x: torch.Tensor  # [N, C, T] float32, uV / SCALE
     y: torch.Tensor  # [N] int64
     keys: list[str]  # "S001R04-12" = subject, run, epoch index within the run
-    teacher: torch.Tensor  # [N, n_classes] teacher probabilities
+    teacher: torch.Tensor | None  # [N, n_classes] teacher probabilities
 
     def __len__(self) -> int:
         return len(self.keys)
 
     def to(self, device: str) -> "Split":
-        return Split(self.x.to(device), self.y.to(device), self.keys, self.teacher.to(device))
+        teacher = self.teacher.to(device) if self.teacher is not None else None
+        return Split(self.x.to(device), self.y.to(device), self.keys, teacher)
 
     @property
     def subjects(self) -> set[str]:
@@ -62,11 +64,33 @@ def load_split(path: Path, limit: int | None = None) -> Split:
     )
 
 
+def read_lmdb_split(lmdb_path: Path, split: str, limit: int | None = None) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    import lmdb  # noqa: PLC0415  (prep extra)
+
+    with lmdb.open(str(lmdb_path), readonly=True, lock=False) as env, env.begin() as txn:
+        keys = pickle.loads(txn.get(b"__keys__"))[split]
+        if limit is not None and len(keys) > limit:
+            keys = [keys[i] for i in np.linspace(0, len(keys) - 1, limit, dtype=int)]
+        first = pickle.loads(txn.get(keys[0].encode()))["sample"]
+        x = np.empty((len(keys), *first.shape), dtype=np.float32)
+        y = np.empty(len(keys), dtype=np.int64)
+        for i, key in enumerate(keys):
+            record = pickle.loads(txn.get(key.encode()))
+            x[i], y[i] = record["sample"], record["label"]
+    return x, y, keys
+
+
 def load_data(root: Path, limit: int | None = None) -> tuple[dict[str, Split], list[str]]:
     """Loads train/val/test from `root`. Returns the splits and one summary line per split for the log."""
-    if not (root / "train.npz").exists():
-        raise FileNotFoundError(f"{root}/train.npz not found: copy the dataset folder here (see EXPERIMENTS.md)")
-    splits = {name: load_split(root / f"{name}.npz", limit) for name in SPLITS}
+    if (root / "train.npz").exists():
+        splits = {name: load_split(root / f"{name}.npz", limit) for name in SPLITS}
+    elif (root / "data.mdb").exists():
+        splits = {}
+        for name in SPLITS:
+            x, y, keys = read_lmdb_split(root, name, limit)
+            splits[name] = Split(torch.from_numpy(x).div_(SCALE), torch.from_numpy(y), keys, None)
+    else:
+        raise FileNotFoundError(f"{root}: expected train.npz or data.mdb (see EXPERIMENTS.md)")
     window = trial_window(root)
     if splits["train"].x.shape[-1] != window["stop_sample"] - window["start_sample"]:
         raise ValueError(f"{root}: trial length disagrees with the cue-relative window {window}")
@@ -74,10 +98,13 @@ def load_data(root: Path, limit: int | None = None) -> tuple[dict[str, Split], l
 
     summary = []
     for name, split in splits.items():
-        m = classification_metrics(split.teacher.numpy(), split.y.numpy())
+        teacher_stats = ""
+        if split.teacher is not None:
+            m = classification_metrics(split.teacher.numpy(), split.y.numpy())
+            teacher_stats = f" | teacher acc {m['acc']:.3f}, NLL {m['nll']:.3f}"
         summary.append(
             f"{name:5} {len(split):5d} trials, {len(split.subjects):3d} subjects, x {tuple(split.x.shape)}, "
-            f"classes {torch.bincount(split.y).tolist()} | teacher acc {m['acc']:.3f}, NLL {m['nll']:.3f}",
+            f"classes {torch.bincount(split.y).tolist()}{teacher_stats}",
         )
     return splits, summary
 
@@ -85,7 +112,7 @@ def load_data(root: Path, limit: int | None = None) -> tuple[dict[str, Split], l
 def check_data(splits: dict[str, Split]):
     """Fails loudly on anything that would silently invalidate the results."""
     train = splits["train"]
-    n_classes = train.teacher.shape[1]
+    n_classes = train.teacher.shape[1] if train.teacher is not None else 4
     for name, split in splits.items():
         if split.x.shape[1:] != train.x.shape[1:]:
             raise ValueError(f"{name}: trial shape {tuple(split.x.shape[1:])} differs from train")
@@ -95,7 +122,9 @@ def check_data(splits: dict[str, Split]):
             raise ValueError(f"{name}: duplicated trial keys")
         if split.y.unique().tolist() != list(range(n_classes)):
             raise ValueError(f"{name}: labels {split.y.unique().tolist()} are not the classes 0..{n_classes - 1}")
-        if split.teacher.min() < 0 or not torch.allclose(split.teacher.sum(1), torch.ones(len(split)), atol=1e-3):
+        if split.teacher is not None and (
+            split.teacher.min() < 0 or not torch.allclose(split.teacher.sum(1), torch.ones(len(split)), atol=1e-3)
+        ):
             raise ValueError(f"{name}: teacher rows are not probability distributions")
     for a, b in (("train", "val"), ("train", "test"), ("val", "test")):
         shared = splits[a].subjects & splits[b].subjects

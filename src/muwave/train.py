@@ -115,9 +115,10 @@ def final_metrics(logits: dict[str, np.ndarray], data: dict[str, Split]) -> dict
     temperature = fit_temperature(logits["val"], labels["val"])
     out["temperature"] = temperature
     out["test_calibrated"] = classification_metrics(softmax(logits["test"], temperature), labels["test"])
-    out["teacher_agreement"] = {
-        name: teacher_agreement(softmax(logits[name]), split.teacher.cpu().numpy()) for name, split in data.items()
-    }
+    if data["train"].teacher is not None:
+        out["teacher_agreement"] = {
+            name: teacher_agreement(softmax(logits[name]), split.teacher.cpu().numpy()) for name, split in data.items()
+        }
     return out
 
 
@@ -190,7 +191,12 @@ def train_run(run_dir: Path, config: dict, data: dict[str, Split], montage: torc
     model.load_state_dict(best["state"])
     torch.save(best["state"], run_dir / "model_best.pt")
     logits = {name: predict(model, split.x, montage) for name, split in data.items()}
-    np.savez_compressed(run_dir / "predictions.npz", val_logits=logits["val"], test_logits=logits["test"])
+    predictions = {}
+    for split in ("val", "test"):
+        predictions[f"{split}_logits"] = logits[split]
+        predictions[f"{split}_keys"] = np.array(data[split].keys)
+        predictions[f"{split}_labels"] = data[split].y.cpu().numpy()
+    np.savez_compressed(run_dir / "predictions.npz", **predictions)
     plots.save_history_csv(history, run_dir / "history.csv")
 
     metrics = {
@@ -201,7 +207,9 @@ def train_run(run_dir: Path, config: dict, data: dict[str, Split], montage: torc
         "last_epoch": {key: history[-1][key] for key in ("val_balanced_acc", "test_balanced_acc")},
         **final_metrics(logits, data),
     }
-    (run_dir / "metrics.json").write_text(json.dumps(metrics, indent=2))
+    metrics_tmp = run_dir / "metrics.json.tmp"
+    metrics_tmp.write_text(json.dumps(metrics, indent=2))
+    metrics_tmp.replace(run_dir / "metrics.json")
     log(
         f"done in {metrics['time_min']} min | checkpoint epoch {best['epoch']} | balanced acc: "
         f"train {metrics['train']['balanced_acc']:.4f}, val {metrics['val']['balanced_acc']:.4f}, "
@@ -285,6 +293,8 @@ def main():
         print("WARNING: with torch 2.15 EEGNet outputs are wrong on MPS for batches of 32+ trials; use cuda or cpu")
 
     data, summary = load_data(args.data, limit=256 if args.smoke else None)
+    if data["train"].teacher is None and any(args.alpha):
+        sys.exit("This dataset has only ground-truth labels. Set --alpha 0 for supervised training.")
     refs = args.data / "teacher_references.json"
     if refs.exists():
         exp_dir.mkdir(parents=True, exist_ok=True)

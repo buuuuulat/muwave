@@ -16,31 +16,15 @@ trials and only makes their labels less noisy.
 
 import argparse
 import json
-import pickle
 from pathlib import Path
 
-import lmdb
 import numpy as np
 
-from muwave.data import trial_window
+from muwave.data import read_lmdb_split, trial_window
 from muwave.metrics import classification_metrics
 
 
 TEACHER_FILES = {"train": "train_oof.npz", "val": "val_ensemble.npz", "test": "test_ensemble.npz"}
-
-
-def read_split(lmdb_path: Path, split: str) -> tuple[np.ndarray, np.ndarray, list[str]]:
-    env = lmdb.open(str(lmdb_path), readonly=True, lock=False)
-    with env.begin() as txn:
-        keys = pickle.loads(txn.get(b"__keys__"))[split]
-        first = pickle.loads(txn.get(keys[0].encode()))["sample"]
-        x = np.empty((len(keys), *first.shape), dtype=np.float32)
-        y = np.empty(len(keys), dtype=np.int64)
-        for i, key in enumerate(keys):
-            record = pickle.loads(txn.get(key.encode()))
-            x[i], y[i] = record["sample"], record["label"]
-    env.close()
-    return x, y, keys
 
 
 def read_teacher(path: Path, keys: list[str], y: np.ndarray) -> np.ndarray:
@@ -130,7 +114,7 @@ def main():
     ]
     labels.append("|---|---|---|---|---|---|")
     for split, teacher_file in TEACHER_FILES.items():
-        x, y, keys = read_split(args.lmdb, split)
+        x, y, keys = read_lmdb_split(args.lmdb, split)
         if x.shape[1:] != (64, stop - start):
             raise ValueError(f"{split}: signal shape {x.shape} disagrees with the stored window {window}")
         per_seed = [read_teacher(path / teacher_file, keys, y) for path in seeds.values()]

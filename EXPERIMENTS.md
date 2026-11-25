@@ -308,9 +308,209 @@ The sweep repeats the 14 configurations in `students_v2`, with seeds 0, 1, 2 (42
 EEGNet's flattened classifier is smaller on 600 samples. The run configs record the actual parameter counts.
 Find the tables and figures in `runs/students_v2_1s4s/`. Their teacher reference is the measured 1–4 s ensemble.
 
+## 2026-11-22 · Full-training-set REVE-Base on 1–4 s
+
+**Question.** How much of the full-size model's validation and test performance survives retraining after cropping the cue second?
+Use the selected `physio_mixup_last_ft10` recipe in the REVE fork at `8e9ecf5`. Run three independent models
+from pretrained REVE-Base, seeds 0, 1 and 2. Each sees all 70 training subjects. Cross-fitting and distillation
+are separate experiments awaiting review.
+
+**Run plan**
+
+1. Prepare `data/source/processed_1s4s` from checksum-verified imagery EDFs. Check the actual LMDB keys for
+   subjects S001–070 / S071–089 / S090–109, 6300 / 1734 / 1803 trials and 64 × 600 samples at 200 Hz.
+2. Use the fork's single-model `src/dt.py` in tmux with `task=physio`, the absolute cropped LMDB path,
+   `task.duration=3`, `training_mode=lp+ft`, LP and FT mixup, `task.classifier.pooling=last` and
+   `task.fine_tuning.n_epochs=10`. Keep batch 32, LR 1e-4, weight decay 0.01, LP up to 20 epochs and stage
+   head dropout 0.1 / 0.5. Use the best FT checkpoint by validation balanced accuracy.
+3. Run `src/training_plots.py` on each checkpoint as before, over all trials. Record accuracy, balanced
+   accuracy, NLL, ECE and confidence, with temperature fitted on validation. Compare balanced accuracy by
+   paired seed and as mean ± sample SD. Four-class chance is 0.25.
+4. Keep the launcher, split audit, logs, Hydra configs, checkpoints, plots and metrics together under
+   `runs/reve_full_1s4s/` on the pod. Send stage notifications to the configured ntfy topic.
+
+**Completed on RTX 4090.** All 654 EDFs passed release checksum verification. For each split, the SHA-256
+of the sorted trial IDs and class labels matched the archived 0–4 s student dataset. The split audit also
+checked every signal for finite values and shape 64 × 600. All three seeds finished full train/val/test
+evaluation. The selected zero-based FT epochs were 9, 7 and 8.
+
+Balanced accuracy from each checkpoint, paired with `data/teachers/physio_mixup_last_ft10/seed*/plots/summary.json`.
+The last row gives the mean and sample SD across seeds.
+
+| Seed | Val 0–4 s | Val 1–4 s | Test 0–4 s | Test 1–4 s | Paired test change |
+|---|---:|---:|---:|---:|---:|
+| 0 | 0.6084 | 0.4170 | 0.6517 | 0.4482 | −0.2035 |
+| 1 | 0.6002 | 0.4118 | 0.6517 | 0.4439 | −0.2078 |
+| 2 | 0.5969 | 0.4097 | 0.6475 | 0.4349 | −0.2126 |
+| Mean ± SD | 0.6018 ± 0.0059 | 0.4128 ± 0.0037 | 0.6503 ± 0.0024 | 0.4423 ± 0.0068 | −0.2080 ± 0.0046 |
+
+All three retrained models retained above-chance performance on unseen subjects. Removing the cue second
+cost 20.8 percentage points on test. The crop alone cannot distinguish motor imagery from later eye activity
+or filter transients. Mean train balanced accuracy on 1–4 s was 0.7482 (0–4 s: 0.8945).
+The cropped models were overconfident on unseen subjects. Validation-fitted temperatures of 2.070, 1.829 and
+2.351 reduced mean test NLL from 1.3065 to 1.2399 and ECE from 0.1367 to 0.0323.
+
+**Server artifacts.** `/workspace/muwave/runs/reve_full_1s4s/` (1.6 GiB) holds `comparison.md`,
+`splits.json`, the executed scripts and `seed{0,1,2}/` with the best/final checkpoints, Hydra configs,
+logs, history, calibration plots and full metrics in `plots/summary.json`. The reusable cropped LMDB is at
+`/workspace/muwave/data/source/processed_1s4s/` (2.9 GiB). The full-data checkpoints serve as single-model
+baselines. Future cross-fitting starts each fold from pretrained REVE-Base.
+
+## 2026-11-25 · Equal-length windows for full REVE and supervised EEGNet
+
+**Completed on RunPod.** The primary comparisons are the change in full REVE balanced accuracy
+when shifting the window and the REVE minus EEGNet gap on the shifted window. Train both models on both
+windows with seeds 0, 1 and 2 (12 fits). Use four classes, 64 electrodes and 800 actual EEG samples at 200 Hz
+throughout. Each model trains and evaluates on its assigned window. Keep the protocols fixed across seeds
+and windows. Chance balanced accuracy is 25%.
+
+Trocellier et al. held duration constant and shifted by 0.5 s on Dreyer2023 and Lee2019. Here the shift is
+1 s to match our earlier crop. The windows share the exact same three seconds of continuous EEG. The shift
+exchanges the cue-onset second for the fifth second. A drop establishes a timing effect at fixed input length.
+Visual responses, eye movements, motor imagery and the transition to rest can all contribute.
+[Paper, section 2.2 and discussion](https://www.frontiersin.org/journals/neuroergonomics/articles/10.3389/fnrgo.2026.1804143/pdf).
+
+**Paired cohort.** Download and SHA256-verify the six imagery runs for each of the 109 participants from
+[PhysioNet EEGMMIDB v1.0.0](https://physionet.org/content/eegmmidb/1.0.0/). Filter the continuous EDF exactly
+as before (average reference, 0.3 Hz high-pass, 60 Hz notch, resample to 200 Hz). Use the T1/T2 cue as time
+zero and its original four-class label for both windows. Extract samples `[0:800]` and `[200:1000]` from
+that cue in the same recording, allowing transition into T0. A cue is eligible only if its whole five-second
+span fits in the recording and contains no subsequent task cue. Keep original cue indices, class labels and
+subject partitions. Write the same ordered IDs to both LMDBs.
+
+The local annotation inventory covers all 654 imagery EDFs. One test cue already ends too close to EOF for
+the historical four-second window. Another 623 previously eligible trials lack a full fifth second, all at
+recording boundaries. The following counts are the target for **both** windows.
+
+| Split | Subjects | Earlier 0–4 s trials | Paired trials | Excluded from earlier trials |
+|---|---|---:|---:|---:|
+| Train | S001–070 | 6,300 | 5,892 | 408 |
+| Validation | S071–089 | 1,734 | 1,626 | 108 |
+| Test | S090–109 | 1,803 | 1,696 | 107 |
+
+Among 9,214 pairs, 8,902 have a T0 onset before +5 s (usually at +4.1 s). The manifest records the cue
+duration, next rest and task onsets, EDF length and the inclusion decision per trial. Archived 0–4 s
+and 1–4 s scores describe the larger historical cohort. Retraining the 0–4 s arm supplies the matched baseline.
+
+**Models and decision.** Full pretrained REVE-Base, 69M parameters, one model per seed and window, all 70
+training participants. Use the pinned fork and the `physio_mixup_last_ft10` recipe above, now with
+`task.duration=4`. For the small comparator, fix `eegnet-17k`, `pos=mlp`, hard labels, the strongest
+supervised EEGNet on students_v2 validation. Use its original batch 64, AdamW, LR 1e-3, 100 epochs with
+five warmup epochs and cosine decay. Both trainers consume the same LMDB and select by validation balanced
+accuracy (REVE selects in the fine-tuning stage). The fork evaluates the best checkpoint over train,
+validation and test, with temperature fitted on validation. Report every seed, its paired differences and
+sample SD. The report also gives 95% percentile intervals for the mean differences by resampling whole
+subjects 10,000 times with the same draw for each arm and all three fixed seeds.
+If the interpretation hinges on the rest transition, a follow-up can compare equally long `[0,3)` and
+`[1,4)` windows within the annotated task on the same eligible trials.
+
+The shifted-window model gap measures the fine-tuned teacher's accuracy advantage over the supervised EEGNet.
+Any regularization benefit from the teacher's soft targets requires a separate comparison between hard-label
+EEGNet and the same EEGNet using subject-wise out-of-fold teacher targets.
+
+**Run on Linux.** Use a CUDA GPU (e.g. RTX 4090), a driver supporting the locked EEGNet CUDA 13.2 and
+REVE CUDA 12.8 builds, Bash, tmux, uv, Git, curl, flock, sha256sum and tar. Allow about 60 GiB of free
+space for the two environments, caches, EDFs, paired LMDBs and checkpoints. Hugging Face access to
+`brain-bzh/reve-base` and `brain-bzh/reve-positions` is required. Configure an authorized `HF_TOKEN`
+on the pod or use its existing login. For an unpublished working tree, transfer the small source bundle
+from the Mac (from the MuWave project root).
+
+```bash
+mkdir -p runs
+git -C reve_eeg bundle create ../runs/reve_eeg.bundle HEAD
+COPYFILE_DISABLE=1 tar --exclude='__pycache__' -czf runs/muwave_paired_source.tar.gz \
+    .python-version pyproject.toml uv.lock README.md EXPERIMENTS.md src scripts runs/reve_eeg.bundle
+runpodctl send runs/muwave_paired_source.tar.gz
+```
+
+On the pod, create and enter `/workspace/muwave` and run the exact receive command printed on the Mac.
+After receiving the archive there:
+
+```bash
+tar -xzf muwave_paired_source.tar.gz
+tmux -L mi-paired new-session -d -s experiment -c "$PWD" \
+    'NTFY_TOPIC=reve_second_train_04132789 bash scripts/physionet_paired_windows.sh all'
+```
+
+The dedicated tmux server inherits the launching shell's credentials on first start. Attach with
+`tmux -L mi-paired attach -t experiment` or inspect `runs/physionet_mi_paired_0s4s_1s5s/pipeline.log`.
+The launcher supports `prepare` and `train` separately. Repeating `all` verifies the cached pair and skips
+completed fits. REVE stdout and evaluation logs are in each seed directory. Set `NTFY_TOPIC` for progress
+and failure notifications. Prepare writes reusable paired training data under `data/source/paired_0s4s_1s5s/`.
+
+**Retrieve the reviewed export.** Read `README.md` at the root, then `results/comparison.md`. The folder
+contains the 12 fits, keyed predictions, figures, audit, trial manifest, preprocessing code and lockfiles.
+Use `bash repro/prepare_data.sh NEW_PROJECT_DIRECTORY` on Linux to download the imagery EDFs and build both LMDBs.
+
+```bash
+runpodctl send /workspace/muwave/exports/physionet_mi_reve_eegnet_0s4s_vs_1s5s
+```
+
+Run the printed receive command from the Mac's MuWave `runs/` directory.
+
+**Results.** All twelve original fits and the separate seed 2 repeat completed training and evaluation. Balanced accuracy in percent,
+mean ± sample SD over the three seeds, on the paired cohort above:
+
+| Model | Val 0–4 s | Val 1–5 s | Test 0–4 s | Test 1–5 s | Paired test change (pp) |
+|---|---:|---:|---:|---:|---:|
+| Full REVE (original runs) | 60.12 ± 0.62 | 38.43 ± 11.50 | 65.13 ± 0.88 | 39.84 ± 12.51 | −25.29 |
+| Full REVE (seed 2 repeat at 1–5 s) | 60.12 ± 0.62 | 44.49 ± 1.69 | 65.13 ± 0.88 | 45.88 ± 2.96 | −19.25 |
+| Supervised EEGNet-17k MLP | 57.19 ± 0.83 | 47.95 ± 0.46 | 61.35 ± 0.29 | 46.66 ± 0.61 | −14.69 |
+
+All six model/seed pairs lost accuracy after the one-second shift at fixed duration. On the shifted
+window REVE minus EEGNet was +1.97, −1.45 and −20.99 pp on test across seeds. REVE seed 2 selected
+fine-tuning epoch 0 and assigned 1,682 of the 1,696 test trials to class 3 (25.65% test balanced
+accuracy). This seed drives much of the average gap. The paired test gap averaged −6.82 pp, with a
+95% subject-bootstrap interval of [−10.35, −3.16] pp conditional on these three seeds.
+
+All six EEGNet fits ran 100 epochs and all six REVE fits completed 10 full fine-tuning epochs. Linear
+probing stopped by its configured patience at seven epochs for shifted-window REVE seeds 1 and 2.
+The export audit loaded all 18 checkpoints and reproduced every reported validation and test balanced
+accuracy from the saved trial-level predictions.
+
+Post-hoc, retaining only seeds 0 and 1 for both models, mean test balanced accuracy was 65.14% versus
+61.33% (REVE versus EEGNet) at 0–4 s and 46.94% versus 46.67% at 1–5 s. The shifted-window gap was
++0.26 pp on test and −3.17 pp on validation. The three-seed result above includes the completed seed 2.
+
+**Same-seed repeat on the 1–5 s window.** We retrained REVE from the same pretrained weights
+with seed 2 and the same saved configuration. Both attempts completed 7 head-training and 10 fine-tuning
+epochs. The best validation checkpoint moved from epoch 0 to epoch 8 (zero-based).
+Validation balanced accuracy rose from 25.24% to 43.43%, and test balanced accuracy from 25.65% to
+43.78%. The repeat predicted both feet on 618 of the same 1,696 test trials, down from 1,682.
+The seed-2 test gap to EEGNet (46.65%) narrowed from 20.99 to 2.87 pp. REVE was still 21.32 pp
+below its own seed-2 result at 0–4 s (65.10%). As a sensitivity check, substituting the repeat for the
+first attempt gives REVE 45.88 ± 2.96% on the shifted-window test across seeds 0–2, versus EEGNet
+46.66 ± 0.61%. The reported primary three-seed comparison uses the original attempts.
+
 ## TODO
 
 - [x] Run `students_v2`, fill in its table.
+
+### Course project: adaptation to a new participant with four labelled trials
+
+- [ ] Evaluate the existing 0–4 s checkpoints: full REVE and coordinate-filter EEGNet-17k trained
+      with hard labels or with REVE targets (`kd0.5`). Freeze the feature extractor and adapt the
+      classification head with one labelled trial per class. Choose the update strength on the 19
+      validation participants. For each held-out participant, draw the four calibration trials from
+      early runs and score on separate later runs containing all four classes. Reset the checkpoint
+      for each draw. Share draws and evaluation trials across models, seeds and before/after scores.
+- [ ] Repeat on the matched 1–5 s cohort. Generate subject-wise out-of-fold REVE targets on this
+      window and train the same EEGNet-17k with `kd0.5`. Fix the primary comparison before training:
+      distilled minus hard-label balanced accuracy after four calibration trials. Also report the
+      difference before adaptation and the adaptation gain for each model. Estimate paired intervals
+      by resampling participants, keeping their calibration draws and the three seeds together.
+- [ ] Benchmark full REVE, EEGNet-17k and EEGNet-4k on the same CPU at batch size one. Record CPU,
+      thread count, input shape and precision. Report median and p95 latency after warm-up, peak
+      process RAM in a fresh process per model, and serialized inference weights in bytes. Include
+      the 4k student in the adaptation evaluation so the cost table can show accuracy before and after
+      calibration alongside each model's resource measurements.
+- [ ] Include the ordinary-filter versus coordinate-filter KD ablation in the course report. Use
+      the within-run-class-pair analysis (left vs right fist, both fists vs both feet) as a secondary
+      diagnostic of which distinctions survive the window shift. Report it separately from four-class
+      accuracy and label the existing test-set analysis as exploratory.
+
+### Further experiments
+
 - [ ] Review the 1–4 s teachers, then run the matched student comparison. Other possible controls include
       removing rim electrodes and adding other datasets.
 - [ ] Requested comparison, `students_v3`, on hold until the decision above:
