@@ -24,3 +24,40 @@ uv sync
 uv run python -m muwave.train --smoke --exp smoke   # quick check of the whole pipeline
 uv run python -m muwave.train --exp students_v1     # the full sweep, see EXPERIMENTS.md
 ```
+
+### One-shot evaluation on the Mac (0–4 s)
+
+Run from the project root using the existing REVE Python environment. This command loads the
+two distilled EEGNets and one fine-tuned REVE from local checkpoints. The seed in each selected
+configuration had the highest archived validation balanced accuracy.
+
+```bash
+reve_eeg/.venv/bin/python scripts/eval_one_shot.py --device mps \
+  --runs runs/students_v2/eegnet-17k_pos-mlp_kd0.5/seed0 \
+         runs/students_v2/eegnet-4k_pos-mlp_kd0.5/seed2 \
+         data/teachers/physio_mixup_last_ft10/seed0 \
+  --out runs/one_shot_0s4s_mps
+```
+
+MPS runs the frozen encoder on the Apple GPU at batch size 8. Cached features and the one-step
+head update stay on CPU. Use `--device cpu` for an all-CPU run. Rebuild the two English figures
+in PNG and vector PDF from a completed run with:
+
+```bash
+.venv/bin/python scripts/plot_one_shot.py runs/one_shot_0s4s_mps \
+  --labels EEGNet-17k EEGNet-4k REVE-Base
+```
+
+The evaluator reads `data/physionet_mi`. For each participant, it draws one labelled trial per
+class from R04/R06 and measures balanced accuracy on all R08/R10/R12/R14 trials of that same
+participant. Each of the 20 draws starts from the original linear head. By default, one SGD step
+updates its weights and bias. Earlier layers stay frozen in evaluation mode and their outputs are
+computed once per trial and checkpoint. Validation selects a learning rate for each model from
+0.0001, 0.001 and 0.01, using mean adapted accuracy over 19 people. Test uses the selected rate
+on 20 other people. All checkpoints share the support draws and query trials.
+
+`summary.csv` reports mean participant balanced accuracy before/after adaptation (fractions)
+and the paired gain in percentage points. Results include the episode keys, predictions by draw,
+per-participant scores, validation grid and run configuration. Use a new output path for a new
+evaluation. `--help` lists the sampling, adaptation and device settings.
+The [published summary and figures](docs/results/one_shot_0s4s_mps/) accompany the experiment log.

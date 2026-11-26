@@ -482,18 +482,53 @@ below its own seed-2 result at 0–4 s (65.10%). As a sensitivity check, substit
 first attempt gives REVE 45.88 ± 2.96% on the shifted-window test across seeds 0–2, versus EEGNet
 46.66 ± 0.61%. The reported primary three-seed comparison uses the original attempts.
 
+## 2026-11-26 · One-shot adaptation on 0–4 s
+
+**Question.** Does updating a trained classifier with four labelled trials from a new participant
+improve accuracy on later recordings from that participant? We used the original 0–4 s cohort,
+the coordinate-filter EEGNets distilled with `kd0.5`, and a single full REVE-Base.
+For each selected configuration, the checkpoint seed had the highest archived validation BA.
+
+For each person, each of 20 draws supplies one trial per class from R04/R06. The same later runs
+(R08/R10/R12/R14) supply the query trials for every draw, checkpoint and before/after comparison.
+We reset the last linear layer for each draw, take one SGD step and keep the rest of the model frozen.
+All three models selected LR 0.0001 from 0.0001, 0.001 and 0.01 on validation (19 people, 1,156 queries).
+Test covers 20 other people and 1,201 queries. Average balanced accuracy across draws within each person,
+then across people. The MPS feature pass and CPU head updates took 80.6 s end to end on an Apple M3 Pro.
+
+| Checkpoint | Val before → after (%) | Test before → after (%) | Test gain (pp), 95% CI | People improved / unchanged / declined |
+|---|---:|---:|---:|---:|
+| EEGNet-17k KD, seed 0 | 58.31 → 58.34 | 62.27 → 62.29 | +0.02 [−0.10, +0.15] | 2 / 17 / 1 |
+| EEGNet-4k KD, seed 2 | 55.11 → 55.12 | 61.43 → 61.47 | +0.04 [−0.01, +0.13] | 1 / 18 / 1 |
+| Full REVE, seed 0 | 59.21 → 59.26 | 63.21 → 63.26 | +0.05 [0.00, +0.14] | 3 / 17 / 0 |
+
+Intervals are percentile estimates from 10,000 paired resamples of the 20 test participants, conditional
+on the selected checkpoints and calibration draws. Gains use unrounded scores. The chosen step changed
+only 28, 26 and 47 class decisions respectively out of 24,020 query/draw predictions per model.
+Both larger steps scored below the chosen step on validation for every model. This protocol produced
+little average benefit. The KD comparison with a hard-label student after adaptation is still open.
+The original window includes the cue onset, and the evaluation uses later runs and equal person weights.
+
+We verified subject/run separation, the four labels in every support set, the validation choice and
+every reported score from saved query predictions. Both EEGNets reproduced all CPU query predictions
+on MPS before and after adaptation. Relative to the historical EEGNet predictions, both backends
+differed on one validation query for EEGNet-4k and agreed on every baseline test query.
+[Commands](README.md#one-shot-evaluation-on-the-mac-04-s) ·
+[Val/test summary](docs/results/one_shot_0s4s_mps/summary.csv) ·
+[Test gain intervals](docs/results/one_shot_0s4s_mps/test_gains.csv) ·
+[Balanced accuracy (PDF)](docs/results/one_shot_0s4s_mps/balanced_accuracy.pdf) ·
+[Participant gains (PDF)](docs/results/one_shot_0s4s_mps/participant_gains.pdf)
+
 ## TODO
 
 - [x] Run `students_v2`, fill in its table.
 
 ### Course project: adaptation to a new participant with four labelled trials
 
-- [ ] Evaluate the existing 0–4 s checkpoints: full REVE and coordinate-filter EEGNet-17k trained
-      with hard labels or with REVE targets (`kd0.5`). Freeze the feature extractor and adapt the
-      classification head with one labelled trial per class. Choose the update strength on the 19
-      validation participants. For each held-out participant, draw the four calibration trials from
-      early runs and score on separate later runs containing all four classes. Reset the checkpoint
-      for each draw. Share draws and evaluation trials across models, seeds and before/after scores.
+- [x] Run the [one-shot evaluator on the Mac](README.md#one-shot-evaluation-on-the-mac-04-s) for
+      the selected full REVE and both distilled EEGNets on the original 0–4 s cohort.
+- [ ] Evaluate the 0–4 s hard-label EEGNet-17k on the same episodes. Compare KD with hard labels
+      before and after adaptation across matched training seeds.
 - [ ] Repeat on the matched 1–5 s cohort. Generate subject-wise out-of-fold REVE targets on this
       window and train the same EEGNet-17k with `kd0.5`. Fix the primary comparison before training:
       distilled minus hard-label balanced accuracy after four calibration trials. Also report the
