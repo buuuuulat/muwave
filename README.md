@@ -74,6 +74,11 @@ reve_eeg/.venv/bin/python scripts/eval_one_shot.py --device mps \
          data/teachers/physio_mixup_last_ft10/seed0 \
   --rates 0.0001 0.001 0.01 0.03 0.1 --out runs/one_shot_0s4s_mps_wide_head
 bash scripts/physionet_few_shot.sh
+reve_eeg/.venv/bin/python scripts/eval_few_shot.py --device mps --shots 6 \
+  --runs runs/students_v2/eegnet-17k_pos-mlp_kd0.5/seed0 \
+         runs/students_v2/eegnet-4k_pos-mlp_kd0.5/seed2 \
+         data/teachers/physio_mixup_last_ft10/seed0 \
+  --out runs/few_shot_0s4s_mps/6shot
 .venv/bin/python scripts/plot_few_shot.py runs/few_shot_0s4s_mps \
   --wide-head runs/one_shot_0s4s_mps_wide_head \
   --labels EEGNet-17k EEGNet-4k REVE-Base --out runs/few_shot_0s4s_mps/figures
@@ -84,3 +89,5 @@ three per class if the recorded stopping threshold is unmet. It saves each compl
 under `runs/few_shot_0s4s_mps/{1,2,3}shot/`; rerunning resumes the same protocol. Use the optional
 arguments `OUTPUT_ROOT cpu` for a separate CPU run. The [study report](docs/results/few_shot_0s4s_mps/)
 records the selection rule, conditions and interpretation.
+The separate 6-shot run uses the largest balanced calibration set available for every participant
+under the same early/later run split (24 trials per person).

@@ -26,6 +26,11 @@ share the same initial gradient.
    whole people 10,000 times with seed 0, conditional on the checkpoints and draws. The decision
    threshold is exploratory and the intervals are pointwise across the multiple comparisons.
 
+The 6-shot follow-up uses the same five draws and query trials, adding three distinct trials
+per class to each 3-shot calibration set. Six is the maximum shared by all participants under
+the original split. S100 has exactly six early trials per class, so its five draws contain the
+same 24 trials in different orders. Every other test participant has five distinct support sets.
+
 ## Learning-rate check with one labelled trial per class
 
 On the original 20 draws the three previously reported validation scores for each head
@@ -48,25 +53,33 @@ prespecified extension to two and three distinct labelled trials per class.
 ## Test results at the validation-selected rate
 
 Each cell gives the change in mean participant balanced accuracy (percentage points), with its
-paired 95% interval. The same 1,201 later trials and 20 people supply all three columns.
+paired 95% interval. The same 1,201 later trials and 20 people supply all four columns.
 
-| Checkpoint | Updated weights | Baseline BA (%) | 1-shot | 2-shot | 3-shot |
-|---|---|---:|---:|---:|---:|
-| EEGNet-17k KD | Last layer | 62.27 | +0.07 [-0.04, +0.22] | +0.03 [-0.05, +0.15] | 0.00 [-0.05, +0.05] |
-| EEGNet-17k KD | All weights | 62.27 | +0.11 [-0.03, +0.26] | +0.03 [-0.09, +0.14] | +0.09 [-0.04, +0.27] |
-| EEGNet-4k KD | Last layer | 61.43 | +0.02 [-0.05, +0.11] | +0.10 [-0.34, +0.50] | +0.07 [0.00, +0.21] |
-| EEGNet-4k KD | All weights | 61.43 | -0.22 [-0.75, +0.28] | -0.16 [-0.63, +0.34] | -0.15 [-0.56, +0.28] |
-| REVE-Base | Last layer | 63.21 | +0.07 [0.00, +0.20] | +0.43 [-0.56, +1.50] | +0.52 [-0.28, +1.38] |
-| REVE-Base | All weights | 63.21 | +0.06 [0.00, +0.16] | +0.11 [0.00, +0.31] | +0.07 [0.00, +0.21] |
+| Checkpoint | Updated weights | Baseline BA (%) | 1-shot | 2-shot | 3-shot | 6-shot |
+|---|---|---:|---:|---:|---:|---:|
+| EEGNet-17k KD | Last layer | 62.27 | +0.07 [-0.04, +0.22] | +0.03 [-0.05, +0.15] | 0.00 [-0.05, +0.05] | +0.05 [0.00, +0.15] |
+| EEGNet-17k KD | All weights | 62.27 | +0.11 [-0.03, +0.26] | +0.03 [-0.09, +0.14] | +0.09 [-0.04, +0.27] | +0.03 [-0.04, +0.12] |
+| EEGNet-4k KD | Last layer | 61.43 | +0.02 [-0.05, +0.11] | +0.10 [-0.34, +0.50] | +0.07 [0.00, +0.21] | +0.17 [-0.20, +0.56] |
+| EEGNet-4k KD | All weights | 61.43 | -0.22 [-0.75, +0.28] | -0.16 [-0.63, +0.34] | -0.15 [-0.56, +0.28] | -0.16 [-0.59, +0.29] |
+| REVE-Base | Last layer | 63.21 | +0.07 [0.00, +0.20] | +0.43 [-0.56, +1.50] | +0.52 [-0.28, +1.38] | +0.94 [+0.02, +2.04] |
+| REVE-Base | All weights | 63.21 | +0.06 [0.00, +0.16] | +0.11 [0.00, +0.31] | +0.07 [0.00, +0.21] | +0.18 [-1.13, +1.60] |
 
-All nine full-network conditions (three checkpoints by three shot counts) selected 0.0001 on validation.
-For the last layer, validation selected 0.0001 throughout for EEGNet-17k, 0.0001/0.001/0.0001
+At one to three shots, all nine full-network conditions selected 0.0001 on validation.
+For the last layer at these shot counts, validation selected 0.0001 throughout for EEGNet-17k, 0.0001/0.001/0.0001
 for EEGNet-4k and 0.0001/0.01/0.01 for REVE. On test, REVE's last layer reached 63.28%, 63.63%
-and 63.72% after adaptation, from 63.21% before. Its largest estimated gain, +0.52 pp, has an
+and 63.72% after adaptation, from 63.21% before. The three-shot gain, +0.52 pp, has an
 interval spanning zero. Updating all weights yielded changes between −0.22 and +0.11 pp.
 For the EEGNet-17k one-shot head, 0.001 gained +0.27 pp on test versus +0.07 pp at the
 validation-selected 0.0001. Validation identified the steep loss at high rates more reliably
 than the precise ordering among the small ones.
+
+At six shots both REVE scopes selected 0.01 on validation. Updating the last layer reached
+64.15% test BA, a gain of 0.94 pp [0.02, 2.04] over the original checkpoint.
+Eleven participants improved, eight declined and one had unchanged mean accuracy.
+Relative to the three-shot head, the paired gain was 0.42 pp [−0.11, 0.94] across the same
+20 people. These are pointwise bootstrap intervals for a follow-up on an already examined cohort.
+Updating all REVE weights reached 63.38%. EEGNet-17k selected 0.0001 for both scopes;
+EEGNet-4k selected 0.001 for the last layer and 0.0001 for the full model.
 
 These observations apply to one supervised SGD step, one checkpoint per model, five matched draws
 and the original window containing the cue onset. The results leave open whether another adaptation
@@ -81,9 +94,9 @@ method, training seed or later EEG window yields a benefit. Both EEGNets in this
 - Test gain intervals — [PNG](test_gains.png) and [PDF](test_gains.pdf).
 - One-shot head validation/test comparison — [PNG](head_rate_check.png) and [PDF](head_rate_check.pdf).
 - Full local predictions, episode keys and participant scores live under
-  `runs/few_shot_0s4s_mps/{1,2,3}shot/`. See the [launch instructions](../../../README.md#adaptation-of-the-last-layer-or-the-entire-model).
+  `runs/few_shot_0s4s_mps/{1,2,3,6}shot/`. See the [launch instructions](../../../README.md#adaptation-of-the-last-layer-or-the-entire-model).
 
-All 351 checkpoint/shot/participant files were checked against the source labels, the original
+All 468 checkpoint/shot/participant files (including the 117 six-shot files) were checked against the source labels, the original
 query keys and baseline predictions. Every calibration set contained distinct early trials with
 the requested class counts. The before/after means, selections and intervals were recomputed.
 For one validation draw, independent CPU SGD updates at 0.01 and 0.1 reproduced all 12 checked

@@ -547,6 +547,24 @@ every checkpoint. Large rates hurt head-only performance on both validation and 
 study uses the original 0–4 s cue window and one selected checkpoint per model.
 [Study report, rate curves, test intervals and CSVs](docs/results/few_shot_0s4s_mps/README.md)
 
+## 2026-11-26 · Six calibration trials per class on the same 0–4 s cohort
+
+For the three selected checkpoints, extend each of the five 3-shot support sets to six distinct
+trials per class from R04/R06 (24 trials per draw). Six is the maximum for the whole cohort.
+The later query keys, participant split, one SGD update, rate grid and validation selection
+match the 1–3-shot experiment. Test BA equally weights the 20 subjects (1,201 query trials).
+
+| Checkpoint | Before (%) | Head LR | Head after (%) | Gain (pp) | Full LR | All weights after (%) | Gain (pp) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| EEGNet-17k KD | 62.27 | 0.0001 | 62.32 | +0.05 | 0.0001 | 62.30 | +0.03 |
+| EEGNet-4k KD | 61.43 | 0.001 | 61.60 | +0.17 | 0.0001 | 61.27 | −0.16 |
+| Single REVE-Base | 63.21 | 0.01 | 64.15 | +0.94 | 0.01 | 63.38 | +0.18 |
+
+REVE's last layer gave the largest gain over baseline. Its pointwise 95% subject-bootstrap
+interval was [+0.02, +2.04] pp. The gain over three shots was +0.42 pp [−0.11, +0.94].
+Updating all REVE weights had a wider interval (−1.13 to +1.60 pp versus baseline).
+[Full report, figures and aggregate results](docs/results/few_shot_0s4s_mps/README.md)
+
 ## TODO
 
 - [x] Run `students_v2`, fill in its table.
