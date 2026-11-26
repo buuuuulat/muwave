@@ -61,3 +61,26 @@ and the paired gain in percentage points. Results include the episode keys, pred
 per-participant scores, validation grid and run configuration. Use a new output path for a new
 evaluation. `--help` lists the sampling, adaptation and device settings.
 The [published summary and figures](docs/results/one_shot_0s4s_mps/) accompany the experiment log.
+
+### Adaptation of the last layer or the entire model
+
+Use the same three 0–4 s checkpoints and Mac environment as above. Extend the 20-draw head-only
+reference, run the paired five-draw comparison and rebuild the figures:
+
+```bash
+reve_eeg/.venv/bin/python scripts/eval_one_shot.py --device mps \
+  --runs runs/students_v2/eegnet-17k_pos-mlp_kd0.5/seed0 \
+         runs/students_v2/eegnet-4k_pos-mlp_kd0.5/seed2 \
+         data/teachers/physio_mixup_last_ft10/seed0 \
+  --rates 0.0001 0.001 0.01 0.03 0.1 --out runs/one_shot_0s4s_mps_wide_head
+bash scripts/physionet_few_shot.sh
+.venv/bin/python scripts/plot_few_shot.py runs/few_shot_0s4s_mps \
+  --wide-head runs/one_shot_0s4s_mps_wide_head \
+  --labels EEGNet-17k EEGNet-4k REVE-Base --out runs/few_shot_0s4s_mps/figures
+```
+
+The shell script evaluates one labelled trial per class and automatically extends to two and
+three per class if the recorded stopping threshold is unmet. It saves each completed participant
+under `runs/few_shot_0s4s_mps/{1,2,3}shot/`; rerunning resumes the same protocol. Use the optional
+arguments `OUTPUT_ROOT cpu` for a separate CPU run. The [study report](docs/results/few_shot_0s4s_mps/)
+records the selection rule, conditions and interpretation.

@@ -519,6 +519,34 @@ differed on one validation query for EEGNet-4k and agreed on every baseline test
 [Balanced accuracy (PDF)](docs/results/one_shot_0s4s_mps/balanced_accuracy.pdf) ·
 [Participant gains (PDF)](docs/results/one_shot_0s4s_mps/participant_gains.pdf)
 
+## 2026-11-26 · Larger adaptation rates and all-weight updates, 1–3 shots per class
+
+The earlier 20-draw head-only experiment was repeated with two additional SGD learning rates,
+0.03 and 0.1. The original three validation scores reproduced exactly for each checkpoint.
+At 0.1, validation BA fell to 42.09% (EEGNet-17k KD), 40.96% (EEGNet-4k KD) and 35.46% (REVE).
+
+On five shared draws per person we compared the same one-step adaptation of the last linear
+layer versus all model weights. For one shot per class, every checkpoint selected 0.0001 on
+validation for both scopes. Whole-model test gains were +0.11, −0.22 and +0.06 pp for EEGNet-17k,
+EEGNet-4k and REVE, respectively. No selected comparison satisfied the prespecified continuation
+rule's threshold for benefit (at least +1 pp with the paired 95% lower bound above zero).
+We therefore ran two and three trials per class, nesting the early trials within each draw.
+
+| Model | Scope | 1-shot test gain (pp) | 2-shot | 3-shot |
+|---|---|---:|---:|---:|
+| EEGNet-17k KD | Head | +0.07 | +0.03 | 0.00 |
+| EEGNet-17k KD | All weights | +0.11 | +0.03 | +0.09 |
+| EEGNet-4k KD | Head | +0.02 | +0.10 | +0.07 |
+| EEGNet-4k KD | All weights | −0.22 | −0.16 | −0.15 |
+| REVE-Base | Head | +0.07 | +0.43 | +0.52 |
+| REVE-Base | All weights | +0.06 | +0.11 | +0.07 |
+
+The largest gain was REVE's last layer at three shots (63.21% to 63.72%, CI for gain
+[−0.28, +1.38] pp). All-weight adaptation continued to select the smallest positive rate for
+every checkpoint. Large rates hurt head-only performance on both validation and test. This
+study uses the original 0–4 s cue window and one selected checkpoint per model.
+[Study report, rate curves, test intervals and CSVs](docs/results/few_shot_0s4s_mps/README.md)
+
 ## TODO
 
 - [x] Run `students_v2`, fill in its table.

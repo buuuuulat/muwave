@@ -1,0 +1,16 @@
+model,lr,after
+eegnet-17k_pos-mlp_kd0.5_seed0,0.0001,0.5833502341379765
+eegnet-17k_pos-mlp_kd0.5_seed0,0.001,0.5823771187838016
+eegnet-17k_pos-mlp_kd0.5_seed0,0.01,0.5720705752869014
+eegnet-17k_pos-mlp_kd0.5_seed0,0.03,0.5214402164951853
+eegnet-17k_pos-mlp_kd0.5_seed0,0.1,0.4208716486941037
+eegnet-4k_pos-mlp_kd0.5_seed2,0.0001,0.551235242712043
+eegnet-4k_pos-mlp_kd0.5_seed2,0.001,0.5511011080332409
+eegnet-4k_pos-mlp_kd0.5_seed2,0.01,0.5420950814536339
+eegnet-4k_pos-mlp_kd0.5_seed2,0.03,0.5068826878050389
+eegnet-4k_pos-mlp_kd0.5_seed2,0.1,0.40963990980741327
+physio_mixup_last_ft10_seed0,0.0001,0.5925853284527106
+physio_mixup_last_ft10_seed0,0.001,0.591137506595436
+physio_mixup_last_ft10_seed0,0.01,0.5887725069252078
+physio_mixup_last_ft10_seed0,0.03,0.4953759398496242
+physio_mixup_last_ft10_seed0,0.1,0.35463119146550587
