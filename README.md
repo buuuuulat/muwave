@@ -9,6 +9,8 @@ Distilling the REVE EEG foundation model (69M parameters) into tiny students on 
 - `scripts/`: building the dataset folder (`preprocess_physionet_mi.py`, then `build_dataset.py`), the paper's
   figures (`plot_main_figure.py`), and what the trained students look at (`plot_pooling_attention.py`,
   `check_input_reliance.py`).
+- [ESP32-S3 inference benchmark](benchmarks/esp32s3/) for the selected EEGNet-4k and EEGNet-17k checkpoints,
+  including FP32, BF16, INT8 and packed INT4 builds. The [experiment archive](docs/results/esp32s3/) contains raw device timings and full-validation precision comparisons. The [200 Hz streaming comparison](docs/results/esp32s3/streaming.md) reports p95 from the scheduled final sample to the ready class (3.669 ms for 4k, 49.537 ms for 17k).
 
 For the **equal-length 0–4 s versus 1–5 s comparison**, see the [full REVE and supervised EEGNet protocol](EXPERIMENTS.md#2026-11-25--equal-length-windows-for-full-reve-and-supervised-eegnet). One server launcher prepares both datasets, trains each model on three seeds and writes the paired report. The experiment log also records the separate repeat of REVE seed 2 on the 1–5 s window.
 

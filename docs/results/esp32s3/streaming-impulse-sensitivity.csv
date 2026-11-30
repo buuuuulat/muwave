@@ -1,0 +1,5 @@
+model,edge_sample,shifted_sample,max_abs_pytorch_logit_change
+eegnet-4k,0,1,0.007004678249359131
+eegnet-4k,799,798,0.00010547786951065063
+eegnet-17k,0,1,0.0037004053592681885
+eegnet-17k,799,798,0.0009374860674142838

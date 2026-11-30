@@ -565,6 +565,20 @@ interval was [+0.02, +2.04] pp. The gain over three shots was +0.42 pp [−0.11,
 Updating all REVE weights had a wider interval (−1.13 to +1.60 pp versus baseline).
 [Full report, figures and aggregate results](docs/results/few_shot_0s4s_mps/README.md)
 
+## 2026-11-30 — ESP32-S3 inference on the selected 0–4 s EEGNets
+
+The deployment experiment measures single-window latency and memory for the validation-selected EEGNet-4k (seed 2) and EEGNet-17k (seed 0), both with position MLP and KD 0.5. The ESP32-S3 rev 0.2 runs at 240 MHz. Each model sees the same four validation windows from S071, one per class. Five measurements per window follow a warm-up. Input is preloaded in PSRAM.
+
+The FP32 baseline took 135.54 ms and 573.66 ms median per window respectively, with 16,416 and 54,816 bytes of internal working buffers. Both used 204,800 bytes of input PSRAM. All eight device predictions matched CPU PyTorch. [Raw FP32 UART log](docs/results/esp32s3/fp32-uart.log) · [Benchmark and reproduction](benchmarks/esp32s3/README.md)
+
+The reduced-precision sweep tested BF16 with FP32 accumulation, then signed W8A8 and packed W4A4 with INT32 dot products. Activation scales came from 32 training windows. All 120 timed trials finished and all 24 board reference checks passed. For 4k / 17k, median latency was 151.44 / 639.89 ms in BF16, 123.81 / 518.92 ms in INT8 and 240.68 / 1,006.63 ms in INT4. On all 1,734 validation windows the corresponding balanced accuracies were 56.45 / 58.76%, 55.81 / 58.76% and 42.22 / 44.17%. INT8 gave the lowest latency on both models. Packed INT4 minimized RAM but lost more than 14 percentage points of validation BA on both models. [Detailed results and logs](docs/results/esp32s3/README.md)
+
+## 2026-11-30 — FP32 streaming EEGNet at 200 Hz on ESP32-S3
+
+The primary endpoint is p95 time from the scheduled release of the 800th prepared, 64-channel frame to a ready class. The target is under 50 ms. Prior latency estimates are 6 ms for EEGNet-4k seed 2 and 28 ms for EEGNet-17k seed 0. Each model receives four independent 4 s recordings in round-robin order, one warm-up per recording followed by 25 timed rounds. [Streaming protocol and reproduction](benchmarks/esp32s3/README.md#scheduled-fp32-streaming-replay) · [Raw UART capture](docs/results/esp32s3/streaming-uart.log)
+
+Measured FP32 post-sample p95 was **3.669 ms** (4k) and **49.537 ms** (17k), versus full-window batch p95 of 135.635 and 574.401 ms respectively. The 17k estimate of 28 ms was optimistic by 21.537 ms at p95; its measured margin to the threshold was 0.463 ms. Neither model exceeded 50 ms in 100 timed windows. Both processed all 80,000 scheduled frames, with zero queue losses and 100/100 classes matching batch and PyTorch. FP32 stream state occupied 8,208 / 32,784 bytes. [Results, errors and memory](docs/results/esp32s3/streaming.md) · [Summary CSV](docs/results/esp32s3/streaming-summary.csv)
+
 ## TODO
 
 - [x] Run `students_v2`, fill in its table.

@@ -1,0 +1,3 @@
+model,windows,samples,batch_median_ms,batch_p95_ms,response_median_ms,response_p95_ms,response_max_ms,over_50_ms,max_start_lag_us,max_next_deadline_overrun_us,max_release_lag_us,queue_drops,sequence_gaps,stream_batch_max_abs,stream_torch_max_abs,class_matches,impulse_batch_max_abs,impulse_torch_max_abs,state_bytes,object_bytes,queue_payload_bytes,frame_bytes,replay_psram_bytes
+eegnet-4k,100,80000,135.5385,135.63515,3.645,3.669,3.672,0,41,0,24,0,0,1.43051147e-06,1.66893005e-06,100,2.08616257e-07,6.04428351e-07,8208,52,2080,260,204800
+eegnet-17k,100,80000,573.6595,574.401,49.377,49.537,49.544,0,38,0,24,0,0,3.09944153e-06,4.76837158e-06,100,3.27825546e-07,5.36441803e-07,32784,52,2080,260,204800
