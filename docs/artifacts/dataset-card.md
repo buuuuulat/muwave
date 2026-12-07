@@ -12,6 +12,10 @@ tags:
 
 These files support the original 0–4 s MuWave motor imagery experiments. The prepared dataset contains 6,300 training trials from 70 participants, 1,734 validation trials from 19 participants, and 1,803 test trials from 20 participants. Each participant appears in one split. Trial keys use the public EEGMMIDB recording IDs. [MuWave](https://github.com/buuuuulat/muwave)
 
+![Trial counts for four imagined movements in the training, validation and test splits](./figures/class-distribution.png)
+
+Each movement accounts for about a quarter of the trials in every split. [Figure gallery](https://github.com/buuuuulat/muwave/blob/main/docs/results/README.md#dataset-and-trial-windows)
+
 ## Files
 
 - `data/physionet_mi/{train,val,test}.npz` contains `x` (64 × 800 samples per trial, float32 in µV at 200 Hz), `y` (four imagery classes), `keys` (trial IDs), and `teacher` (four probabilities per trial). Training targets are out-of-fold predictions averaged over three REVE cross-fitting runs. Validation and test targets are ensemble predictions.

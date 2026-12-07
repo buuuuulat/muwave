@@ -12,6 +12,10 @@ tags:
 
 These research checkpoints classify four imagined movements from a 0–4 s EEG window (64 channels at 200 Hz). Labels 0–3 correspond to left fist, right fist, both fists and both feet. Cue-related eye movements can influence accuracy.
 
+![Test balanced accuracy against parameter count for EEGNet and MiniREVE, with REVE teacher reference scores](./figures/main_figure.png)
+
+Each point shows the mean across three training seeds. Error bars show one standard deviation. On the 0–4 s test set, the distilled EEGNet-17k averaged 63.6% balanced accuracy with 16,228 parameters. [Figure gallery](https://github.com/buuuuulat/muwave/blob/main/docs/results/README.md#student-accuracy-and-training)
+
 | Directory | Contents |
 | --- | --- |
 | `students/` | All 42 validation-selected checkpoints from the final EEGNet and MiniREVE sweep, with training configs and evaluation metrics. |

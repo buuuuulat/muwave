@@ -42,6 +42,8 @@ class ArtifactTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(content)
         (manifest.parent / "dataset-card.md").write_text("# Test dataset")
+        (manifest.parent / "figures").mkdir()
+        (manifest.parent / "figures/class-distribution.png").write_bytes(b"test figure")
 
     def snapshot(self, repo, *, repo_type, revision, local_dir, allow_patterns):
         self.assertEqual((repo, repo_type, revision), ("owner/research", "dataset", "release-1"))
@@ -102,7 +104,8 @@ class ArtifactTests(unittest.TestCase):
         out = self.root / "build/hf-dataset"
         stage(self.root, out)
         self.assertEqual({p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()},
-                         {*self.files, "README.md"})
+                         {*self.files, "README.md", "figures/class-distribution.png"})
+        self.assertEqual((out / "figures/class-distribution.png").read_bytes(), b"test figure")
         self.assertFalse(old_window.exists())
         window = "data/physionet_mi/window.json"
         self.assertEqual((out / window).read_bytes(), self.files[window])

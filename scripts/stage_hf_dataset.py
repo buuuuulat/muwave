@@ -21,6 +21,9 @@ def stage(root, output):
         bundle = Path(tmp) / "dataset"
         bundle.mkdir()
         shutil.copyfile(root / "docs/artifacts/dataset-card.md", bundle / "README.md")
+        (bundle / "figures").mkdir()
+        figure = Path("figures/class-distribution.png")
+        shutil.copyfile(root / "docs/artifacts" / figure, bundle / figure)
         for group in GROUPS:
             for path, expected in read_files(root, group).items():
                 source, dest = root / path, bundle / path

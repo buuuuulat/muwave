@@ -27,7 +27,7 @@ uv run muwave list                    # browse available commands
 export HF_HOME="$PWD/.cache/huggingface"
 uv run --extra hub hf auth login
 MUWAVE_HF_REPO=buuuuulat/muwave-physionet-mi
-uv run --extra hub muwave download "$MUWAVE_HF_REPO" --revision 848e9c4433dc22ee23cdfd96e2602dfa819901e7
+uv run --extra hub muwave download "$MUWAVE_HF_REPO" --revision 2c2deef6e7ed6cac8454cf3b739f984741582443
 uv run muwave train --smoke --device cpu --models eegnet-4k --pos mlp --alpha 0.5 --exp quickstart
 ```
 
@@ -42,11 +42,13 @@ To generate the labels from scratch, run `uv run muwave run crossfit` on a Linux
 **Use a trained student.** With access to the private model repository, download the checkpoint used for the EEGNet-17k board benchmark. The archive also contains EEGNet-4k, the full student sweep, three baseline teachers and fifteen cross-fitting teachers. [Model archive](https://huggingface.co/buuuuulat/muwave-models) · [Dataset](https://huggingface.co/datasets/buuuuulat/muwave-physionet-mi)
 
 ```sh
-uv run --extra hub hf download buuuuulat/muwave-models --revision 058f244f512fcaf5fb6c9fd52d5c6087f9d1b28b \
+uv run --extra hub hf download buuuuulat/muwave-models --revision b6643ae310334f62a1438a0fe5a2cd056f27b253 \
   --include 'students/eegnet-17k_pos-mlp_kd0.5/seed0/*' --include 'students/LICENSE' --local-dir build/models
 ```
 
 ## Results
+
+[Browse the figure gallery](docs/results/README.md) for dataset balance, accuracy, participant adaptation and hardware measurements.
 
 ![Test balanced accuracy versus parameter count for EEGNet and MiniREVE students, the REVE teacher and its ensemble](docs/results/students_v2/pareto.png)
 
@@ -63,4 +65,4 @@ On the ESP32-S3, the 95th-percentile delay from the final scheduled sample to a 
 - [Research figures and tables](experiments/README.md) — figure inputs, participant analyses and CPU measurements.
 - [ESP32-S3 benchmark](benchmarks/esp32s3/README.md) — native verification, firmware build and board measurements.
 
-MuWave code and all 42 student checkpoints are MIT-licensed. Teacher weights, data and third-party components have their own terms. [Software license](LICENSE) · [Student weights license](docs/artifacts/student-weights-LICENSE) [Sources and asset terms](docs/sources.md)
+MuWave code and all 42 student checkpoints are MIT-licensed. Teacher weights, data and third-party components have their own terms. [Software license](LICENSE) · [Student weights license](docs/artifacts/student-weights-LICENSE) · [Sources and asset terms](docs/sources.md)
