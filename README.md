@@ -27,7 +27,7 @@ uv run muwave list                    # browse available commands
 export HF_HOME="$PWD/.cache/huggingface"
 uv run --extra hub hf auth login
 MUWAVE_HF_REPO=buuuuulat/muwave-physionet-mi
-uv run --extra hub muwave download "$MUWAVE_HF_REPO" --revision 5ed43d98569aa2f3aa372280eba55bcdc7ff5646
+uv run --extra hub muwave download "$MUWAVE_HF_REPO" --revision 848e9c4433dc22ee23cdfd96e2602dfa819901e7
 uv run muwave train --smoke --device cpu --models eegnet-4k --pos mlp --alpha 0.5 --exp quickstart
 ```
 
@@ -42,7 +42,7 @@ To generate the labels from scratch, run `uv run muwave run crossfit` on a Linux
 **Use a trained student.** With access to the private model repository, download the checkpoint used for the EEGNet-17k board benchmark. The archive also contains EEGNet-4k, the full student sweep, three baseline teachers and fifteen cross-fitting teachers. [Model archive](https://huggingface.co/buuuuulat/muwave-models) · [Dataset](https://huggingface.co/datasets/buuuuulat/muwave-physionet-mi)
 
 ```sh
-uv run --extra hub hf download buuuuulat/muwave-models --revision 093201e174ef4a70b548b7704c9d21aed4ae4ce7 \
+uv run --extra hub hf download buuuuulat/muwave-models --revision 2d84b8ffdfcd02ea737a8399608a94bbc7b9ade4 \
   --include 'students/eegnet-17k_pos-mlp_kd0.5/seed0/*' --local-dir build/models
 ```
 

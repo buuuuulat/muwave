@@ -1,4 +1,7 @@
 ---
+license: other
+license_name: terms-by-component
+license_link: https://huggingface.co/datasets/buuuuulat/muwave-physionet-mi#license
 pretty_name: MuWave PhysioNet-MI experiments
 tags:
 - eeg
@@ -17,8 +20,10 @@ These files support the original 0–4 s MuWave motor imagery experiments. The p
 
 The four labels denote imagined movement of the left fist (0), right fist (1), both fists (2) and both feet (3).
 
-## Sources
+The 0–4 s trials retain cue-related activity, including possible eye movements. The experiment log describes this limitation and the later-window controls. [MuWave experiments](https://github.com/buuuuulat/muwave/blob/main/EXPERIMENTS.md)
 
-The signals and imagery labels derive from Gerwin Schalk’s *EEG Motor Movement/Imagery Dataset*, version 1.0.0 (PhysioNet, 2009), made available under the Open Data Commons Attribution License v1.0. Cite the dataset and the accompanying BCI2000 and PhysioNet references listed on its release page. [PhysioNet release, citation and license](https://physionet.org/content/eegmmidb/1.0.0/)
+## License
 
-MuWave generated the teacher probabilities with fine-tuned REVE-Base models and the student predictions with EEGNets. The 0–4 s trials retain cue-related activity, including possible eye movements. The MuWave experiment log describes this limitation and the later-window controls. [REVE model card](https://huggingface.co/brain-bzh/reve-base) · [MuWave experiments](https://github.com/buuuuulat/muwave/blob/main/EXPERIMENTS.md)
+- **EEG signals and imagery labels** (`x`, `y`). The source is Gerwin Schalk’s *EEG Motor Movement/Imagery Dataset*, version 1.0.0 (PhysioNet, 2009), released under the Open Data Commons Attribution License v1.0. Retain the attribution and cite the dataset, BCI2000 and PhysioNet as requested on the release page. [PhysioNet release, citation and license](https://physionet.org/content/eegmmidb/1.0.0/)
+- **Teacher probabilities and student predictions** (`teacher`, `predictions.npz`). MuWave generated the probabilities with fine-tuned REVE-Base teachers and the evaluation predictions with EEGNet students. The exact upstream REVE revision used for training is unrecorded. This private release grants no separate redistribution license for these arrays. See section 5.4 of the current REVE license for its provisions on model outputs. [REVE license](https://huggingface.co/brain-bzh/reve-base/blob/main/LICENSE) · [MuWave checkpoint terms](https://huggingface.co/buuuuulat/muwave-models#license)
+- **Software.** The MuWave preparation and evaluation code is available under the MIT license. [MuWave software license](https://github.com/buuuuulat/muwave/blob/main/LICENSE)
