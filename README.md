@@ -4,7 +4,7 @@ MuWave distills REVE-Base, a 69-million-parameter EEG model, into small classifi
 
 ## Quickstart
 
-With Git, uv and GitHub read access to MuWave and its REVE fork, clone the project and install its locked Python 3.13 environment. Run the remaining commands from the repository root. [SSH setup](docs/reve.md#get-the-teacher-source)
+Clone MuWave with its pinned REVE source and install the locked Python 3.13 environment with uv.
 
 ```sh
 git clone --recurse-submodules https://github.com/buuuuulat/muwave.git

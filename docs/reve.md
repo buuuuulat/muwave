@@ -7,48 +7,14 @@ requires only the MuWave environment.
 
 ## Get the teacher source
 
-Clone the complete checkout for teacher training or evaluation.
+The [MuWave quickstart](../README.md#quickstart) clones the pinned teacher source along with the project. If you already cloned MuWave without submodules, run this once from the repository root.
 
-```bash
-git clone --recurse-submodules https://github.com/buuuuulat/muwave.git
-cd muwave
-git submodule status -- reve_eeg
-```
-
-GitHub access to the MuWave fork is required. If you use SSH credentials, clone the parent and configure the submodule URL locally before the first update.
-
-```bash
-git clone git@github.com:buuuuulat/muwave.git
-cd muwave
-git config --local submodule.reve_eeg.url git@github.com:buuuuulat/reve_eeg.git
+```sh
 git submodule update --init --recursive
 git config --local submodule.recurse true
 ```
 
-In an existing MuWave clone, run the following from the repository root.
-
-```bash
-git submodule update --init --recursive -- reve_eeg
-```
-
-For the registered HTTPS URL, pull the parent branch, sync its
-registered URL and check out the revision recorded by the parent.
-
-```bash
-git pull --ff-only
-git submodule sync --recursive
-git submodule update --init --recursive
-```
-
-To make routine pulls in this clone recurse into initialized submodules, run
-`git config --local submodule.recurse true` once. For a single pull, use
-`git pull --ff-only --recurse-submodules`.
-
-A leading space in `git submodule status` means the checked-out revision
-matches MuWave. A leading `-` means the module needs initialization. A
-leading `+` means the checkout is at another revision. Use
-`git -C reve_eeg status` to inspect work in the module before updating.
-Detached HEAD is the normal state of a freshly initialized submodule.
+With this setting, `git pull --ff-only` also updates the initialized teacher submodule to the revision recorded by MuWave.
 
 ## Runtime and assets
 
