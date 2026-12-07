@@ -42,8 +42,8 @@ To generate the labels from scratch, run `uv run muwave run crossfit` on a Linux
 **Use a trained student.** With access to the private model repository, download the checkpoint used for the EEGNet-17k board benchmark. The archive also contains EEGNet-4k, the full student sweep, three baseline teachers and fifteen cross-fitting teachers. [Model archive](https://huggingface.co/buuuuulat/muwave-models) · [Dataset](https://huggingface.co/datasets/buuuuulat/muwave-physionet-mi)
 
 ```sh
-uv run --extra hub hf download buuuuulat/muwave-models --revision 2d84b8ffdfcd02ea737a8399608a94bbc7b9ade4 \
-  --include 'students/eegnet-17k_pos-mlp_kd0.5/seed0/*' --local-dir build/models
+uv run --extra hub hf download buuuuulat/muwave-models --revision 058f244f512fcaf5fb6c9fd52d5c6087f9d1b28b \
+  --include 'students/eegnet-17k_pos-mlp_kd0.5/seed0/*' --include 'students/LICENSE' --local-dir build/models
 ```
 
 ## Results
@@ -63,4 +63,4 @@ On the ESP32-S3, the 95th-percentile delay from the final scheduled sample to a 
 - [Research figures and tables](experiments/README.md) — figure inputs, participant analyses and CPU measurements.
 - [ESP32-S3 benchmark](benchmarks/esp32s3/README.md) — native verification, firmware build and board measurements.
 
-MuWave code is released under the [MIT license](LICENSE). Data, model weights and third-party code have separate terms. [Sources and asset terms](docs/sources.md)
+MuWave code and all 42 student checkpoints are MIT-licensed. Teacher weights, data and third-party components have their own terms. [Software license](LICENSE) · [Student weights license](docs/artifacts/student-weights-LICENSE) [Sources and asset terms](docs/sources.md)
