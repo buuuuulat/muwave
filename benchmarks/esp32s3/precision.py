@@ -9,8 +9,8 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import torch
 import torch.nn.functional as F
+from export import emit_array, folded_parameters, validation_logits
 
-from export import emit_array, folded_parameters
 from muwave.data import load_montage, load_split
 from muwave.models.students import load_student
 
@@ -112,8 +112,7 @@ def export(args):
                 biases = [bias1, bias2, bias3]
                 observed = []
                 forward(train.x, [(w, torch.ones(w.size(0))) for w in full], biases, [1.] * 5, 32, observed)
-                with np.load(run / "predictions.npz") as data:
-                    fp32_logits = torch.from_numpy(data["val_logits"])
+                fp32_logits = torch.from_numpy(validation_logits(run, val))
                 for fmt, bits in FORMATS.items():
                     tag = f"v{len(entries)}"
                     name = f"{config['model']}-{fmt}"
@@ -130,7 +129,8 @@ def export(args):
                     payload = sum(packed(w, bits).nbytes for w, _ in weights)
                     payload += 4 * (sum(b.numel() for b in biases) + sum(s.numel() for _, s in weights) + len(scales))
                     fields = [json.dumps(name), str(bits), *map(str, dims), "{" + ",".join(symbols) + "}",
-                              "{" + ",".join(gains) + "}", "{" + ",".join(offsets) + "}", scales_symbol, data_symbol, *refs]
+                              "{" + ",".join(gains) + "}", "{" + ",".join(offsets) + "}",
+                              scales_symbol, data_symbol, *refs]
                     print(f"static const PrecisionModel {tag} = {{" + ",".join(fields) + "};", file=out)
                     entries.append((bits, tag))
                     ba = balanced_accuracy(logits, val.y)
@@ -139,9 +139,12 @@ def export(args):
                     print(name, ba, agreement, payload, flush=True)
             ordered = sorted(entries, key=lambda e: -e[0])
             print("static const PrecisionModel variants[] = {" + ",".join(tag for _, tag in ordered) + "};", file=out)
-            print("static const char *const trial_keys[] = {" + ",".join(json.dumps(val.keys[i]) for i in rows) + "};", file=out)
+            trial_keys = ",".join(json.dumps(val.keys[i]) for i in rows)
+            print("static const char *const trial_keys[] = {" + trial_keys + "};", file=out)
         path.replace(args.out / "precision.h")
-    with args.csv.open("w", newline="") as out:
+    csv_path = args.csv or args.out / "precision-validation.csv"
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    with csv_path.open("w", newline="") as out:
         writer = csv.writer(out)
         writer.writerow(("variant", "val_n", "val_balanced_acc", "val_agreement_archived_fp32", "parameter_bytes",
                          "input_scale", "projection_scale", "pool1_scale", "depth_scale", "pool2_scale"))
@@ -153,5 +156,5 @@ if __name__ == "__main__":
     p.add_argument("runs", nargs="+", type=Path)
     p.add_argument("--data", type=Path, default=Path("data/physionet_mi"))
     p.add_argument("--out", type=Path, default=Path("build/esp32s3"))
-    p.add_argument("--csv", type=Path, default=Path("build/esp32s3/precision-validation.csv"))
+    p.add_argument("--csv", type=Path, help="Validation CSV (default: precision-validation.csv in --out)")
     export(p.parse_args())

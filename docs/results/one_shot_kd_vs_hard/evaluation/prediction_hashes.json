@@ -1,0 +1,6 @@
+{
+  "eegnet-17k_pos-mlp_kd0.5_seed0/test/predictions.npz": "2b2f1cb1c731de9b0810a4e0bdba267ab287ff4599a8b17b4a15b0a23ff9620f",
+  "eegnet-17k_pos-mlp_kd0.5_seed0/val/predictions.npz": "3c95226a87a8fac645a634d383304f34234de74c550419cc6e41a479f72a30dd",
+  "eegnet-4k_pos-mlp_kd0.5_seed2/test/predictions.npz": "8687f44defb8b9706c58c8d1a5efa8f4d4ac210c9b02611f1d86529d58645372",
+  "eegnet-4k_pos-mlp_kd0.5_seed2/val/predictions.npz": "ed89359675b34bec2e5b05be74ee86bdf589f2124f7855b21fea4c0fb97e36c3"
+}

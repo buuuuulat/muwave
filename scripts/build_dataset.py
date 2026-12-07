@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from muwave.data import read_lmdb_split, trial_window
+from muwave.data import dataset_fingerprint, read_lmdb_split, trial_window
 from muwave.metrics import classification_metrics
 
 
@@ -51,14 +51,19 @@ def quality(probs: np.ndarray, y: np.ndarray) -> str:
 def cross_fitted_labels(root: Path, lmdb_path: Path) -> dict[str, Path]:
     """Match all three completed subject-wise runs to the LMDB used by the students."""
     labels = {}
+    fingerprint = dataset_fingerprint(lmdb_path)
     for seed in range(3):
         run = root / f"seed{seed}"
         manifest = json.loads((run / "manifest.json").read_text())
         cf = manifest["cross_fitting"]
+        source_id = run / "dataset.sha256"
+        # Older runs recorded only a path. Their soft labels still undergo the keyed join below.
+        source_matches = (source_id.read_text().strip() == fingerprint if source_id.is_file()
+                          else Path(manifest["source_dataset"]["path"]).resolve() == lmdb_path.resolve())
         if (
             manifest["status"] != "finished"
             or manifest["seed"] != seed
-            or Path(manifest["source_dataset"]["path"]).resolve() != lmdb_path.resolve()
+            or not source_matches
             or cf["n_folds"] != 5
             or cf["group_by"] != "subject"
             or manifest["n_train_groups"] != 70
@@ -86,8 +91,8 @@ def main():
             parser.error("cropped trials require --cross-fitting-runs to verify the origin of the teacher targets")
         teachers = args.teachers or Path("data/source/teacher_labels")
         seeds = {path.name: path for path in sorted(teachers.iterdir()) if path.is_dir()}
-        if not seeds:
-            parser.error(f"no teacher soft-label directories in {teachers}")
+        if set(seeds) != {"seed0", "seed1", "seed2"}:
+            parser.error(f"expected all three seed0/seed1/seed2 teacher soft-label directories in {teachers}")
     args.out.mkdir(parents=True, exist_ok=True)
     readme = [
         "# PhysioNet-MI with REVE teacher labels",
@@ -125,7 +130,7 @@ def main():
         labels += [f"| {split} | {seed} | {quality(probs, y)} |" for seed, probs in zip(seeds, per_seed)]
         labels.append(f"| {split} | **mean = `teacher`** | {quality(teacher, y)} |")
         print(f"{split}: {len(keys)} trials, teacher balanced acc | acc | NLL | mean max prob = {quality(teacher, y)}")
-        if split == "test" and args.cross_fitting_runs:
+        if split == "test":
             refs = {"15-teacher ensemble": classification_metrics(teacher, y)["balanced_acc"]}
             (args.out / "teacher_references.json").write_text(json.dumps(refs, indent=2) + "\n")
 

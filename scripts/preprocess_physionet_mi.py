@@ -24,6 +24,7 @@ from pathlib import Path
 
 import lmdb
 import mne
+from filelock import FileLock
 
 
 RUNS = ["04", "06", "08", "10", "12", "14"]
@@ -110,7 +111,11 @@ SOURCE = "https://physionet.org/files/eegmmidb/1.0.0"
 def download_runs(raw: Path):
     """Fetch the six imagery EDFs per subject and verify them against the release checksums."""
     raw.mkdir(parents=True, exist_ok=True)
+    with FileLock(raw / ".download.lock"):
+        download_verified_files(raw)
 
+
+def download_verified_files(raw: Path):
     def fetch(relative: str, destination: Path):
         subprocess.run(["curl", "-fsSL", "--retry", "4", "-o", str(destination), f"{SOURCE}/{relative}"], check=True)
 
@@ -172,8 +177,8 @@ def main():
         download_runs(Path(args.raw))
 
     subjects = sorted(d for d in os.listdir(args.raw) if d.startswith("S") and len(d) == 4)
-    if args.drop_first_second and subjects != SUBJECTS:
-        raise ValueError("The cropped experiment requires subjects S001 through S109")
+    if subjects != SUBJECTS:
+        raise ValueError("PhysioNet-MI requires all subjects S001 through S109")
     start = SFREQ if args.drop_first_second else 0
     splits = {"train": subjects[:70], "val": subjects[70:89], "test": subjects[89:109]}
     keys = {split: [] for split in splits}
@@ -184,10 +189,7 @@ def main():
             for run in RUNS:
                 path = os.path.join(args.raw, subject, f"{subject}R{run}.edf")
                 if not os.path.exists(path):
-                    if args.drop_first_second:
-                        raise FileNotFoundError(path)
-                    print(f"{path} does not exist, skipping")
-                    continue
+                    raise FileNotFoundError(path)
                 data, events = load_run(path)
                 with db.begin(write=True) as txn:
                     for i, (sample, event) in enumerate(zip(data, events)):
@@ -197,13 +199,12 @@ def main():
                         label = event - 2 if run in LEFT_RIGHT_RUNS else event
                         if sample.shape != (len(CHANNELS), N_SAMPLES):
                             raise ValueError(f"{key}: unexpected trial shape {sample.shape}")
-                        sample = sample[:, start:]
-                        txn.put(key.encode(), pickle.dumps({"sample": sample, "label": label}))
+                        txn.put(key.encode(), pickle.dumps({"sample": sample[:, start:], "label": label}))
                         keys[split].append(key)
             print(f"{split} {subject}: {len(keys[split])} {split} trials so far")
 
     counts = {split: len(k) for split, k in keys.items()}
-    if args.drop_first_second and counts != {"train": 6300, "val": 1734, "test": 1803}:
+    if counts != {"train": 6300, "val": 1734, "test": 1803}:
         raise ValueError(f"Trial counts differ from students_v2: {counts}")
     with db.begin(write=True) as txn:
         txn.put(b"__keys__", pickle.dumps(keys))

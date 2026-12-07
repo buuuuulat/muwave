@@ -6,10 +6,10 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-import serial
-
 
 def capture(port, log, timeout):
+    import serial  # noqa: PLC0415 -- only UART capture needs the optional board environment.
+
     timings = defaultdict(dict)
     model_count = trials = repeats = 0
     log.parent.mkdir(parents=True, exist_ok=True)

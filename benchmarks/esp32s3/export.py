@@ -47,6 +47,24 @@ def emit_array(stream, name, tensor):
     return name
 
 
+def validation_logits(run, split):
+    with np.load(run / "predictions.npz") as archive:
+        logits = archive["val_logits"]
+        if logits.shape != (len(split), 4) or not np.isfinite(logits).all():
+            raise ValueError(f"{run}: invalid archived validation logits")
+        if "val_keys" in archive:
+            keys = archive["val_keys"].tolist()
+            index = {key: row for row, key in enumerate(keys)}
+            if len(keys) != len(split) or len(index) != len(keys) or set(index) != set(split.keys):
+                raise ValueError(f"{run}: archived validation trials differ from the dataset")
+            order = [index[key] for key in split.keys]
+            if "val_labels" not in archive or not np.array_equal(archive["val_labels"][order], split.y.numpy()):
+                raise ValueError(f"{run}: archived validation labels differ from the dataset")
+            return logits[order]
+        # Older student runs saved logits in the original validation NPZ row order.
+        return logits
+
+
 @torch.inference_mode()
 def export(args):
     split = load_split(args.data / "val.npz")
@@ -62,11 +80,10 @@ def export(args):
             model = load_student(run)
             config = json.loads((run / "config.json").read_text())
             reference = model(x, montage)  # also applies the inference-time max norm to the head
-            with np.load(run / "predictions.npz") as archive:
-                archived = archive["val_logits"][rows]
-                np.testing.assert_array_equal(reference.argmax(1).numpy(), archived.argmax(1))
-                print(f"{run.name} {config['model']} archived vs CPU max logit delta: "
-                      f"{np.max(np.abs(reference.numpy() - archived)):.6g}")
+            archived = validation_logits(run, split)[rows]
+            np.testing.assert_array_equal(reference.argmax(1).numpy(), archived.argmax(1))
+            print(f"{run.name} {config['model']} archived vs CPU max logit delta: "
+                  f"{np.max(np.abs(reference.numpy() - archived)):.6g}")
             names.append(config["model"])
             references.append(reference)
             edge_references.append(model(edges, montage))
@@ -78,7 +95,8 @@ def export(args):
         emit_array(out, "inputs", x)
         emit_array(out, "expected", torch.stack(references))
         emit_array(out, "edge_expected", torch.stack(edge_references))
-        print("static const char *const keys[] = {" + ",".join(json.dumps(split.keys[r]) for r in rows) + "};", file=out)
+        trial_keys = ",".join(json.dumps(split.keys[r]) for r in rows)
+        print("static const char *const keys[] = {" + trial_keys + "};", file=out)
         out.flush()
         Path(out.name).replace(args.out / "fixtures.h")
     print(f"Exported {names} on {[split.keys[r] for r in rows]} to {args.out}")

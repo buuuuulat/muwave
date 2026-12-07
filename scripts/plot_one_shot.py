@@ -62,8 +62,15 @@ def main():
 
     fig, ax = plt.subplots(figsize=(10, 4.4), layout="constrained")
     subjects = None
+    archive = args.run / "subjects.csv"
+    participants = read_csv(archive) if archive.is_file() else None
     for j, (model, label) in enumerate(zip(models, labels)):
-        rows = sorted(read_csv(args.run / model / "test/subjects.csv"), key=lambda r: r["subject"])
+        rows = ([r for r in participants if r["model"] == model] if participants is not None
+                else read_csv(args.run / model / "test/subjects.csv"))
+        rows.sort(key=lambda r: r["subject"])
+        expected = int(next(r["subjects"] for r in summary if r["split"] == "test" and r["model"] == model))
+        if len(rows) != expected or len({r["subject"] for r in rows}) != expected:
+            raise ValueError(f"{model}: expected results for {expected} different test participants")
         ids = [r["subject"] for r in rows]
         if subjects is None:
             subjects = ids
@@ -72,9 +79,9 @@ def main():
         delta = np.array([float(r["gain_pp"]) for r in rows])
         indices = np.random.default_rng(0).integers(len(delta), size=(10000, len(delta)))
         lo, hi = np.percentile(delta[indices].mean(axis=1), [2.5, 97.5])
-        comparisons.append(dict(model=model, mean_gain_pp=delta.mean(), ci95_low=lo, ci95_high=hi,
-                                improved=int((delta > 1e-9).sum()), unchanged=int((abs(delta) <= 1e-9).sum()),
-                                declined=int((delta < -1e-9).sum())))
+        comparisons.append({"model": model, "mean_gain_pp": delta.mean(), "ci95_low": lo, "ci95_high": hi,
+                                "improved": int((delta > 1e-9).sum()), "unchanged": int((abs(delta) <= 1e-9).sum()),
+                                "declined": int((delta < -1e-9).sum())})
         offset = (j - (len(models) - 1) / 2) * (0.65 / len(models))
         ax.scatter(np.arange(len(ids)) + offset, delta, label=label, marker=("o", "s", "^")[j % 3], s=29)
     ax.set_xticks(np.arange(len(subjects)), subjects, rotation=45, ha="right")

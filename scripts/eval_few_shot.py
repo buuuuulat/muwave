@@ -3,16 +3,18 @@
 import argparse
 import copy
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+import eval_one_shot as one
 import numpy as np
 import torch
 from torch.nn import functional as F
 
-import eval_one_shot as one
+from muwave.data import dataset_fingerprint
 
 
 def nested_episodes(keys, labels, shots, draws, reference_draws, seed):
@@ -96,8 +98,10 @@ def score_split(args, root, name, run, split, x, labels, episodes, rates):
         targets = torch.from_numpy(labels).long()
         for ep in missing:
             q = ep.query
-            arrays = dict(labels=labels[q], before=fixed_head(features[q]).argmax(1).numpy(),
-                          head_rates=rates["head"], full_rates=rates["full"])
+            arrays = {
+                "labels": labels[q], "before": fixed_head(features[q]).argmax(1).numpy(),
+                "head_rates": rates["head"], "full_rates": rates["full"],
+            }
             arrays["head"] = np.stack([
                 [one.adapted_predictions(fixed_head, features[idx], targets[idx], features[q], lr, 1,
                                          isinstance(model, one.EEGNet)) for idx in ep.support]
@@ -113,8 +117,8 @@ def score_split(args, root, name, run, split, x, labels, episodes, rates):
     for ep in episodes:
         for scope in ("head", "full"):
             for lr, (before, after) in results(folder / f"{ep.subject}.npz", scope).items():
-                rows.append(dict(split=split, model=name, scope=scope, lr=lr, subject=ep.subject,
-                                 before=before, after=after, gain_pp=100 * (after - before)))
+                rows.append({"split": split, "model": name, "scope": scope, "lr": lr, "subject": ep.subject,
+                             "before": before, "after": after, "gain_pp": 100 * (after - before)})
     return rows
 
 
@@ -128,10 +132,23 @@ def summarize(rows):
         gains = np.array([r["gain_pp"] for r in group])
         indices = np.random.default_rng(0).integers(len(group), size=(10000, len(group)))
         lo, hi = np.percentile(gains[indices].mean(axis=1), [2.5, 97.5])
-        summary.append(dict(split=split, model=model, scope=scope, lr=lr,
-                            before=np.mean([r["before"] for r in group]), after=np.mean([r["after"] for r in group]),
-                            gain_pp=gains.mean(), ci_low=lo, ci_high=hi, subjects=len(group)))
+        summary.append({
+            "split": split, "model": model, "scope": scope, "lr": lr,
+            "before": np.mean([r["before"] for r in group]), "after": np.mean([r["after"] for r in group]),
+            "gain_pp": gains.mean(), "ci_low": lo, "ci_high": hi, "subjects": len(group),
+        })
     return summary
+
+
+def checkpoint_fingerprint(run):
+    files = ("config.json", "model_best.pt") if (run / "config.json").is_file() else (
+        ".hydra/config.yaml", "model_best.pth",
+    )
+    digest = hashlib.sha256()
+    for name in files:
+        with (run / name).open("rb") as stream:
+            digest.update(hashlib.file_digest(stream, "sha256").digest())
+    return digest.hexdigest()
 
 
 def evaluate(args):
@@ -140,14 +157,22 @@ def evaluate(args):
     runs = {p.parent.name + "_" + p.name: p.resolve() for p in args.runs}
     if len(runs) != len(args.runs):
         raise ValueError("Checkpoint names must be distinct")
-    settings = dict(shots=args.shots, draws=args.draws, reference_draws=args.reference_draws, seed=args.seed,
-                    rates=args.rates, steps=1, device=args.device, batch_size=args.batch_size, threads=args.threads,
-                    checkpoints={k: str(v) for k, v in runs.items()}, data=str(args.data.resolve()),
-                    torch_version=str(torch.__version__))
+    settings = {
+        "shots": args.shots, "draws": args.draws, "reference_draws": args.reference_draws, "seed": args.seed,
+        "rates": args.rates, "steps": 1, "device": args.device, "batch_size": args.batch_size, "threads": args.threads,
+        "checkpoints": {k: str(v) for k, v in runs.items()}, "data": str(args.data.resolve()),
+        "torch_version": str(torch.__version__), "dataset_sha256": dataset_fingerprint(args.data),
+        "checkpoint_sha256": {k: checkpoint_fingerprint(v) for k, v in runs.items()},
+    }
     config = root / "protocol.json"
     if config.exists() and json.loads(config.read_text()) != settings:
-        raise ValueError(f"{root} already contains a different protocol")
-    config.write_text(json.dumps(settings, indent=2))
+        raise ValueError(f"{root}: different protocol or unverified inputs. Use --out NEW_DIRECTORY.")
+    if not config.exists():
+        if any(root.glob("*/*/*.npz")):
+            raise ValueError(f"{root}: existing participant results have no protocol. Use --out NEW_DIRECTORY.")
+        stage = config.with_suffix(".tmp")
+        stage.write_text(json.dumps(settings, indent=2))
+        stage.replace(config)
     seen = set()
     with np.load(args.data / "train.npz") as z:
         seen.update(k[:4] for k in z["keys"])
@@ -162,7 +187,7 @@ def evaluate(args):
         if seen & ids:
             raise ValueError("Overlap between participants in train/validation/test")
         seen.update(ids)
-        manifest = {e.subject: dict(support=keys[e.support].tolist(), query=keys[e.query].tolist()) for e in episodes}
+        manifest = {e.subject: {"support": keys[e.support].tolist(), "query": keys[e.query].tolist()} for e in episodes}
         manifest_path = root / f"episodes_{split}.json"
         if manifest_path.exists() and json.loads(manifest_path.read_text()) != manifest:
             raise ValueError(f"{manifest_path}: cached trial assignments differ from this dataset")

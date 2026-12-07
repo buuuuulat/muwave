@@ -1,0 +1,42 @@
+{
+  "cpu": "Apple M3 Pro",
+  "ram_bytes": 19327352832,
+  "macos": "27.2.1",
+  "python": "3.13.18",
+  "torch": "2.10.0",
+  "precision": "float32",
+  "device": "cpu",
+  "input_shape": [
+    1,
+    64,
+    800
+  ],
+  "threads": [
+    1,
+    4
+  ],
+  "warmup": 50,
+  "timed_students": 1000,
+  "timed_reve": 200,
+  "throughput_batch": 64,
+  "throughput_calls": 20,
+  "load_limit_exclusive": 2,
+  "load_window_minutes": 1,
+  "valid_processes": 22,
+  "high_load_attempts": 7,
+  "paced_valid_processes": 7,
+  "repeat_counts": {
+    "EEGNet-17k KD": 3,
+    "EEGNet-4k KD": 2,
+    "EEGNet-8,2": 2,
+    "MiniREVE-68k KD": 2,
+    "REVE-Base": 2
+  },
+  "checkpoints": {
+    "EEGNet-17k KD": "runs/students_v2/eegnet-17k_pos-mlp_kd0.5/seed0",
+    "EEGNet-4k KD": "runs/students_v2/eegnet-4k_pos-mlp_kd0.5/seed2",
+    "EEGNet-8,2": "runs/students_v2/eegnet-4k_pos-none_hard/seed0",
+    "MiniREVE-68k KD": "runs/students_v2/reve-68k_pos-reve_kd1/seed0",
+    "REVE-Base": "data/teachers/physio_mixup_last_ft10/seed0"
+  }
+}

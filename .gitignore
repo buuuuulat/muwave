@@ -16,6 +16,20 @@ wheels/
 
 data/
 
+# Array datasets, model weights, raw recordings and generated experiment bundles
+*.npz
+*.npy
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+*.onnx
+*.edf
+*.mdb
+*.tar
+*.tar.gz
+*.zip
+
 # cross-fitting outputs (teachers, soft-label datasets)
 runs/
 
@@ -24,11 +38,12 @@ runs/
 
 .ruff_cache/
 
-reve_eeg/
-
 claude-context.md
 
 # stdout of the sweeps (EXPERIMENTS.md commands)
 logs/
 
-thesis/
+/thesis/
+
+# Machine-local disk inventory and archival decisions
+/docs/storage-audit.md

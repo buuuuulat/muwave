@@ -21,11 +21,32 @@ from muwave.models.students import STUDENTS
 POS_ORDER = ("none", "mlp", "reve")
 # Test balanced accuracy of the teachers (from the REVE fork's experiment log), drawn as reference lines.
 REFERENCES = {"REVE-Base teacher": 0.650, "15-teacher ensemble": 0.677}
+EXPERIMENT_FIELDS = (
+    "epochs", "batch_size", "lr", "weight_decay", "warmup_epochs", "mixup",
+    "device", "torch", "smoke", "dataset_sha256", "training_code_sha256",
+)
+
+
+def validate_experiment(exp_dir: Path, config: dict | None = None, replacing: Path | None = None):
+    """Keep distinct training cohorts and recipes out of a shared summary."""
+    for path in exp_dir.glob("*/seed*/metrics.json"):
+        if path.parent == replacing:
+            continue
+        config_path = path.with_name("config.json")
+        # Metrics-only archives can still be summarized together. Adding a newly fingerprinted seed will fail.
+        previous = json.loads(config_path.read_text()) if config_path.is_file() else {}
+        if config is None:
+            config = previous
+            continue
+        changed = [key for key in EXPERIMENT_FIELDS if config.get(key) != previous.get(key)]
+        if changed:
+            raise ValueError(f"{path.parent}: conflicting experiment settings ({', '.join(changed)}). "
+                             "Use a fresh --exp for a different training series.")
 
 
 def teacher_references(exp_dir: Path) -> dict[str, float]:
     path = exp_dir / "teacher_references.json"
-    return json.loads(path.read_text()) if path.exists() else REFERENCES
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def mean_std(values: list[float]) -> tuple[float, float]:
@@ -34,6 +55,7 @@ def mean_std(values: list[float]) -> tuple[float, float]:
 
 def collect(exp_dir: Path) -> list[dict]:
     """One row per configuration, sorted by model size, position mode and alpha."""
+    validate_experiment(exp_dir)
     runs = defaultdict(list)
     for path in sorted(exp_dir.glob("*/seed*/metrics.json")):
         metrics = json.loads(path.read_text())

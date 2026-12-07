@@ -94,7 +94,7 @@ method, training seed or later EEG window yields a benefit. Both EEGNets in this
 - Test gain intervals — [PNG](test_gains.png) and [PDF](test_gains.pdf).
 - One-shot head validation/test comparison — [PNG](head_rate_check.png) and [PDF](head_rate_check.pdf).
 - Full local predictions, episode keys and participant scores live under
-  `runs/few_shot_0s4s_mps/{1,2,3,6}shot/`. See the [launch instructions](../../../README.md#adaptation-of-the-last-layer-or-the-entire-model).
+  `runs/few_shot_0s4s_mps/{1,2,3,6}shot/`. See the [launch instructions](../../commands.md#evaluate-adaptation).
 
 All 468 checkpoint/shot/participant files (including the 117 six-shot files) were checked against the source labels, the original
 query keys and baseline predictions. Every calibration set contained distinct early trials with

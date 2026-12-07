@@ -5,7 +5,6 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-
 from plot_one_shot import read_csv, save, write_csv
 
 
@@ -75,7 +74,7 @@ def plot_head_check(out, rows, models, labels):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
-    p.add_argument("--wide-head", type=Path, required=True, help="Reference 20-draw extended head run")
+    p.add_argument("--wide-head", type=Path, help="Reference 20-draw extended head run (for raw evaluations)")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--labels", nargs="+", help="Checkpoint display names in evaluation order")
     args = p.parse_args()
@@ -84,6 +83,8 @@ def main():
     for path in sorted(args.root.glob("*shot/summary.csv"), key=lambda p: int(p.parent.name[:-4])):
         k = int(path.parent.name[:-4])
         rows.extend(dict(shots=k, **r) for r in read_csv(path))
+    if not rows and (args.root / "sweep.csv").is_file():
+        rows = [r | {"shots": int(r["shots"])} for r in read_csv(args.root / "sweep.csv")]
     if not rows:
         raise ValueError("No finished few-shot runs")
     shots = list(dict.fromkeys(r["shots"] for r in rows))
@@ -96,9 +97,14 @@ def main():
         raise ValueError("Missing selected results")
     write_csv(args.out / "sweep.csv", rows)
     wide = []
-    for model in models:
-        for r in read_csv(args.wide_head / model / "val/validation_grid.csv"):
-            wide.append(dict(model=model, lr=r["lr"], after=r["after"]))
+    if args.wide_head:
+        for model in models:
+            for r in read_csv(args.wide_head / model / "val/validation_grid.csv"):
+                wide.append({"model": model, "lr": r["lr"], "after": r["after"]})
+    elif (args.root / "head_validation_20_draws.csv").is_file():
+        wide = read_csv(args.root / "head_validation_20_draws.csv")
+    else:
+        p.error("Supply --wide-head when plotting fresh evaluations")
     write_csv(args.out / "head_validation_20_draws.csv", wide)
     plot_curves(args.out, rows, shots, models, labels)
     plot_test(args.out, selected, shots, models, labels)

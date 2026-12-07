@@ -10,9 +10,10 @@ Use `scripts/` for dataset preparation, evaluation, and figure generation. The E
 
 Run these commands from the repository root with Python 3.13 or newer.
 
-- `uv sync` creates the project environment from `uv.lock`. Use `uv sync --extra prep` for dataset preparation.
+- `uv sync --locked` creates the project environment. Use `uv sync --locked --extra prep` for preprocessing.
+- `uv run muwave list` shows available workflows. See [the command guide](docs/commands.md) for inputs and examples.
 - `uv build` builds the Python source distribution and wheel.
-- `uv run python -m muwave.train --smoke --exp smoke_my_change` checks the training pipeline against the prepared dataset in `data/physionet_mi/`. Choose a fresh experiment name for each code revision because training skips completed runs.
+- `uv run muwave train --smoke --device cpu --models eegnet-4k --pos mlp --alpha 0.5 --exp smoke_my_change` checks the training pipeline against the prepared dataset in `data/physionet_mi/`. Choose a fresh experiment name for each code revision because training skips completed runs.
 
 ## Coding style
 
@@ -20,7 +21,7 @@ Use four spaces for Python indentation, `snake_case` for functions and modules, 
 
 ## Testing and validation
 
-The project uses smoke runs and benchmark verifiers. It has no configured unit-test suite or coverage threshold. After a smoke run, inspect the per-seed `metrics.json` and experiment-level `summary.csv`. Use validation balanced accuracy to select checkpoints. For ESP32-S3 inference changes, follow the host verification steps in `benchmarks/esp32s3/README.md` to compare logits and predicted classes with the reference fixtures.
+Run `uv run --extra prep muwave verify` for the offline unittest suite. It covers the REVE gitlink, report generation, synthetic training, participant analyses and native ESP32-S3 verification. Use `uv run muwave report` to rebuild the archived results. After a smoke run, inspect the per-seed `metrics.json` and experiment-level `summary.csv`. Use validation balanced accuracy to select checkpoints. For ESP32-S3 inference changes, follow the host verification steps in `benchmarks/esp32s3/README.md` to compare logits and predicted classes with the reference fixtures.
 
 ## Commits and pull requests
 

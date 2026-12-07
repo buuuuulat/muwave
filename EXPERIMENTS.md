@@ -1,25 +1,27 @@
 # Experiment log
 
-Distilling REVE-Base (69M parameters) into students of 4k to 68k parameters on PhysioNet-MI
-(4 classes of motor imagery, 64 channels, 4 s at 200 Hz, 70/19/20 subjects train/val/test).
-Metric: balanced accuracy on test at the best-val checkpoint, mean ± sample std over 3 seeds.
+MuWave distills REVE-Base (69 million parameters) into classifiers with roughly
+4,000–68,000 parameters. The original PhysioNet-MI protocol uses four motor imagery classes,
+64 EEG channels and four-second windows at 200 Hz. The training, validation and test splits
+contain 70, 19 and 20 participants, respectively.
 
-Teachers on test: one fine-tuned REVE-Base 0.650 ± 0.002, ensemble of the 15 cross-fitting teachers 0.677.
+Validation balanced accuracy selects the checkpoint for each seed. Unless stated otherwise,
+tables report mean test balanced accuracy and sample standard deviation across three seeds.
+Fine-tuned REVE-Base scored 0.650 ± 0.002. The ensemble of 15 cross-fitted teachers scored 0.677.
 
 > **Caveat (2026-11-20).** On this dataset every student, EEGNet included, decides almost entirely from the
 > first second of the trial and the electrodes around the eyes, most likely eye movements toward the cue. Read
 > all accuracies below with that in mind: see [What the students look at](#2026-11-20--what-the-students-look-at).
 
+Use the [command guide](docs/commands.md) to rebuild the released figures and tables or repeat a training run. The [additional research protocols](experiments/README.md) cover matched
+one-shot KD versus hard, AdaBN, participant-level effects and the CPU benchmark.
+
 ## Setup
 
-The training machine needs the code and one data folder, `data/physionet_mi/` (1.9 GB, described in its
-`README.md`). It is built on the Mac, see [Rebuilding the data](#rebuilding-the-data).
-
-```bash
-rsync -avP data/physionet_mi <server>:<path-to>/muwave/data/    # on the Mac
-uv sync                                                         # on the server
-uv run python -m muwave.train --smoke --exp smoke               # every configuration, 2 epochs on 256 trials
-```
+Install the locked MuWave environment. For training, download or prepare the 0–4 s dataset in
+`data/physionet_mi/` on the training machine. The prepared splits occupy about 1.9 GiB.
+For a short local check use the single-student smoke run in the command guide.
+[Quickstart](README.md#quickstart) · [Data preparation](#rebuilding-the-data) · [Training commands](docs/commands.md#prepare-data-and-train)
 
 ## Students
 
@@ -213,6 +215,9 @@ over 3 seeds (chance 0.25):
 
 Rim: FP1, Fpz, FP2, AF7, AF8, F7, F8, FT7, FT8, T9, T10. Motor: FC3, FC4, C5, C3, C1, Cz, C2, C4, C6, CP3, CP4.
 
+The [diagnostic archive](docs/results/diagnostics/) provides participant and class counts for the
+student comparisons, the bootstrap calculation and the filter geometry analysis.
+
 **The raw trials.** F8 − F7, mean over the test trials of a class, in µV. Trials start at the cue (`tmin=0`):
 
 | class | 0-1 s | 1-4 s |
@@ -264,16 +269,12 @@ with the locked PyTorch builds, Bash, `uv`, `git`, `curl`, `flock` and `tar`. Th
 REVE fork on GitHub, PhysioNet, PyPI and the Hugging Face repositories `brain-bzh/reve-base` and
 `brain-bzh/reve-positions`. Supply an authorized `HF_TOKEN` or an existing Hugging Face login for the weights.
 Allow space for two Python environments, the EDFs, the LMDB, 15 checkpoints and the downloadable bundle.
-To copy the current working tree's code from the Mac to an existing server project directory:
-
-```bash
-rsync -avR --exclude '__pycache__' .python-version pyproject.toml uv.lock README.md EXPERIMENTS.md src/ scripts/ USER@GPU:/path/to/muwave/
-```
+Clone MuWave with its teacher submodule. [Quickstart](README.md#quickstart)
 
 **1. Prepare data and train the teachers** on the server.
 
 ```bash
-bash scripts/physionet_1s4s.sh teachers
+uv run muwave run crossfit-1s4s
 ```
 
 The script downloads and checksum-verifies the six imagery EDFs for every subject, reusing existing files.
@@ -292,15 +293,14 @@ The command stops after writing `runs/physionet_1s4s_teachers.tar`. The archive 
   `README.md` here for out-of-fold, validation and test balanced accuracy, NLL and confidence per seed and
   for their mean. Chance balanced accuracy is 0.25. The 0–4 s ensemble reached 0.677 on test.
 
-To retrieve the bundle on the Mac, run `rsync -avP USER@GPU:/path/to/muwave/runs/physionet_1s4s_teachers.tar ./`.
-On another server with the updated code, extract the bundle in the project root with
-`tar -xf /path/to/physionet_1s4s_teachers.tar` before stage 2. Rerunning stage 1 on the training server skips
-finished teacher seeds and restarts an interrupted seed.
+To run stage 2 on another machine, copy the tar file there and extract it from the
+MuWave root with `tar -xf /path/to/physionet_1s4s_teachers.tar`. Rerunning stage 1
+reuses finished teacher seeds after verifying the dataset and training protocol.
 
 **2. Train the students** after reviewing the teacher results.
 
 ```bash
-bash scripts/physionet_1s4s.sh students
+uv run muwave run students-1s4s
 ```
 
 The sweep repeats the 14 configurations in `students_v2`, with seeds 0, 1, 2 (42 runs). EEGNet 4k/17k uses
@@ -315,19 +315,18 @@ Use the selected `physio_mixup_last_ft10` recipe in the REVE fork at `8e9ecf5`. 
 from pretrained REVE-Base, seeds 0, 1 and 2. Each sees all 70 training subjects. Cross-fitting and distillation
 are separate experiments awaiting review.
 
-**Run plan**
+Reproduce the full-data baseline with `uv run muwave run full-1s4s` on a Linux/CUDA machine.
+The historical run used the following protocol.
 
 1. Prepare `data/source/processed_1s4s` from checksum-verified imagery EDFs. Check the actual LMDB keys for
    subjects S001–070 / S071–089 / S090–109, 6300 / 1734 / 1803 trials and 64 × 600 samples at 200 Hz.
-2. Use the fork's single-model `src/dt.py` in tmux with `task=physio`, the absolute cropped LMDB path,
+2. Use the fork's single-model `src/dt.py` with `task=physio`, the absolute cropped LMDB path,
    `task.duration=3`, `training_mode=lp+ft`, LP and FT mixup, `task.classifier.pooling=last` and
    `task.fine_tuning.n_epochs=10`. Keep batch 32, LR 1e-4, weight decay 0.01, LP up to 20 epochs and stage
    head dropout 0.1 / 0.5. Use the best FT checkpoint by validation balanced accuracy.
 3. Run `src/training_plots.py` on each checkpoint as before, over all trials. Record accuracy, balanced
    accuracy, NLL, ECE and confidence, with temperature fitted on validation. Compare balanced accuracy by
    paired seed and as mean ± sample SD. Four-class chance is 0.25.
-4. Keep the launcher, split audit, logs, Hydra configs, checkpoints, plots and metrics together under
-   `runs/reve_full_1s4s/` on the pod. Send stage notifications to the configured ntfy topic.
 
 **Completed on RTX 4090.** All 654 EDFs passed release checksum verification. For each split, the SHA-256
 of the sorted trial IDs and class labels matched the archived 0–4 s student dataset. The split audit also
@@ -350,11 +349,10 @@ or filter transients. Mean train balanced accuracy on 1–4 s was 0.7482 (0–4 
 The cropped models were overconfident on unseen subjects. Validation-fitted temperatures of 2.070, 1.829 and
 2.351 reduced mean test NLL from 1.3065 to 1.2399 and ECE from 0.1367 to 0.0323.
 
-**Server artifacts.** `/workspace/muwave/runs/reve_full_1s4s/` (1.6 GiB) holds `comparison.md`,
-`splits.json`, the executed scripts and `seed{0,1,2}/` with the best/final checkpoints, Hydra configs,
-logs, history, calibration plots and full metrics in `plots/summary.json`. The reusable cropped LMDB is at
-`/workspace/muwave/data/source/processed_1s4s/` (2.9 GiB). The full-data checkpoints serve as single-model
-baselines. Future cross-fitting starts each fold from pretrained REVE-Base.
+The historical server saved 1.6 GiB of checkpoints, logs and evaluation outputs. The cropped LMDB
+occupied 2.9 GiB. The current recipe writes the three full-data baseline runs to
+`data/teachers/physio_mixup_last_ft10_1s4s/` and reuses `data/source/processed_1s4s/`.
+Cross-fitting starts each fold from pretrained REVE-Base. [Archived comparison](docs/results/full_reve_windows/)
 
 ## 2026-11-25 · Equal-length windows for full REVE and supervised EEGNet
 
@@ -409,44 +407,19 @@ Any regularization benefit from the teacher's soft targets requires a separate c
 EEGNet and the same EEGNet using subject-wise out-of-fold teacher targets.
 
 **Run on Linux.** Use a CUDA GPU (e.g. RTX 4090), a driver supporting the locked EEGNet CUDA 13.2 and
-REVE CUDA 12.8 builds, Bash, tmux, uv, Git, curl, flock, sha256sum and tar. Allow about 60 GiB of free
-space for the two environments, caches, EDFs, paired LMDBs and checkpoints. Hugging Face access to
-`brain-bzh/reve-base` and `brain-bzh/reve-positions` is required. Configure an authorized `HF_TOKEN`
-on the pod or use its existing login. For an unpublished working tree, transfer the small source bundle
-from the Mac (from the MuWave project root).
+REVE CUDA 12.8 builds, Bash, uv, Git, curl, flock, sha256sum and tar. Allow about 60 GiB of free
+space for the two environments, caches, EDFs, paired LMDBs and checkpoints. Use a recursive clone
+on the server and a Hugging Face login or `HF_TOKEN` with access to
+`brain-bzh/reve-base` and `brain-bzh/reve-positions`.
 
 ```bash
-mkdir -p runs
-git -C reve_eeg bundle create ../runs/reve_eeg.bundle HEAD
-COPYFILE_DISABLE=1 tar --exclude='__pycache__' -czf runs/muwave_paired_source.tar.gz \
-    .python-version pyproject.toml uv.lock README.md EXPERIMENTS.md src scripts runs/reve_eeg.bundle
-runpodctl send runs/muwave_paired_source.tar.gz
+uv run muwave run paired-windows
 ```
 
-On the pod, create and enter `/workspace/muwave` and run the exact receive command printed on the Mac.
-After receiving the archive there:
-
-```bash
-tar -xzf muwave_paired_source.tar.gz
-tmux -L mi-paired new-session -d -s experiment -c "$PWD" \
-    'NTFY_TOPIC=reve_second_train_04132789 bash scripts/physionet_paired_windows.sh all'
-```
-
-The dedicated tmux server inherits the launching shell's credentials on first start. Attach with
-`tmux -L mi-paired attach -t experiment` or inspect `runs/physionet_mi_paired_0s4s_1s5s/pipeline.log`.
-The launcher supports `prepare` and `train` separately. Repeating `all` verifies the cached pair and skips
-completed fits. REVE stdout and evaluation logs are in each seed directory. Set `NTFY_TOPIC` for progress
-and failure notifications. Prepare writes reusable paired training data under `data/source/paired_0s4s_1s5s/`.
-
-**Retrieve the reviewed export.** Read `README.md` at the root, then `results/comparison.md`. The folder
-contains the 12 fits, keyed predictions, figures, audit, trial manifest, preprocessing code and lockfiles.
-Use `bash repro/prepare_data.sh NEW_PROJECT_DIRECTORY` on Linux to download the imagery EDFs and build both LMDBs.
-
-```bash
-runpodctl send /workspace/muwave/exports/physionet_mi_reve_eegnet_0s4s_vs_1s5s
-```
-
-Run the printed receive command from the Mac's MuWave `runs/` directory.
+To run the separate same-seed sensitivity check after the main fits, use
+`uv run muwave run paired-repeat`. The [archived paired report](docs/results/paired_windows/)
+can be rebuilt on CPU from the saved participant confusion counts. Original fits and the repeat
+are kept separately. Progress notifications are optional via the `NTFY_TOPIC` environment variable.
 
 **Results.** All twelve original fits and the separate seed 2 repeat completed training and evaluation. Balanced accuracy in percent,
 mean ± sample SD over the three seeds, on the paired cohort above:
@@ -513,7 +486,7 @@ We verified subject/run separation, the four labels in every support set, the va
 every reported score from saved query predictions. Both EEGNets reproduced all CPU query predictions
 on MPS before and after adaptation. Relative to the historical EEGNet predictions, both backends
 differed on one validation query for EEGNet-4k and agreed on every baseline test query.
-[Commands](README.md#one-shot-evaluation-on-the-mac-04-s) ·
+[Commands](docs/commands.md#evaluate-adaptation) ·
 [Val/test summary](docs/results/one_shot_0s4s_mps/summary.csv) ·
 [Test gain intervals](docs/results/one_shot_0s4s_mps/test_gains.csv) ·
 [Balanced accuracy (PDF)](docs/results/one_shot_0s4s_mps/balanced_accuracy.pdf) ·
@@ -583,24 +556,24 @@ Measured FP32 post-sample p95 was **3.669 ms** (4k) and **49.537 ms** (17k), ver
 
 - [x] Run `students_v2`, fill in its table.
 
-### Course project: adaptation to a new participant with four labelled trials
+### Adaptation to a new participant with four labelled trials
 
-- [x] Run the [one-shot evaluator on the Mac](README.md#one-shot-evaluation-on-the-mac-04-s) for
+- [x] Run the [one-shot evaluator on the Mac](docs/commands.md#evaluate-adaptation) for
       the selected full REVE and both distilled EEGNets on the original 0–4 s cohort.
-- [ ] Evaluate the 0–4 s hard-label EEGNet-17k on the same episodes. Compare KD with hard labels
+- [x] Evaluate the 0–4 s hard-label EEGNet-17k on the same episodes. Compare KD with hard labels
       before and after adaptation across matched training seeds.
 - [ ] Repeat on the matched 1–5 s cohort. Generate subject-wise out-of-fold REVE targets on this
       window and train the same EEGNet-17k with `kd0.5`. Fix the primary comparison before training:
       distilled minus hard-label balanced accuracy after four calibration trials. Also report the
       difference before adaptation and the adaptation gain for each model. Estimate paired intervals
       by resampling participants, keeping their calibration draws and the three seeds together.
-- [ ] Benchmark full REVE, EEGNet-17k and EEGNet-4k on the same CPU at batch size one. Record CPU,
+- [x] Benchmark full REVE, EEGNet-17k and EEGNet-4k on the same CPU at batch size one. Record CPU,
       thread count, input shape and precision. Report median and p95 latency after warm-up, peak
       process RAM in a fresh process per model, and serialized inference weights in bytes. Include
       the 4k student in the adaptation evaluation so the cost table can show accuracy before and after
       calibration alongside each model's resource measurements.
-- [ ] Include the ordinary-filter versus coordinate-filter KD ablation in the course report. Use
-      the within-run-class-pair analysis (left vs right fist, both fists vs both feet) as a secondary
+- [x] Include the ordinary-filter versus coordinate-filter KD ablation in the research tables.
+- [ ] Use the within-run class-pair analysis (left vs right fist, both fists vs both feet) as a secondary
       diagnostic of which distinctions survive the window shift. Report it separately from four-class
       accuracy and label the existing test-set analysis as exploratory.
 
@@ -622,7 +595,8 @@ Measured FP32 post-sample p95 was **3.669 ms** (4k) and **49.537 ms** (17k), ver
 
 ## Rebuilding the data
 
-Only needed to recreate `data/physionet_mi/` from scratch. Everything it is built from lives in `data/source/`:
+The quickstart covers loading prepared splits. To rebuild `data/physionet_mi/` from EEG recordings
+and teacher predictions, use the inputs below. [Quickstart](README.md#quickstart)
 
 | folder | content | made by |
 |---|---|---|
@@ -631,14 +605,12 @@ Only needed to recreate `data/physionet_mi/` from scratch. Everything it is buil
 | `data/source/teacher_labels/seed{0,1,2}/` | soft labels of the three cross-fitting runs | REVE fork, `dt_cross_fitting.py` |
 
 ```bash
-S=data/source
-curl -L -C - -o $S/eegmmidb.zip https://www.physionet.org/content/eegmmidb/get-zip/1.0.0/
-unzip -q $S/eegmmidb.zip -d $S/unzipped
-mkdir -p $S/raw && mv "$(dirname "$(find $S/unzipped -type d -name S001 | head -1)")"/* $S/raw/
-rm -rf $S/unzipped $S/eegmmidb.zip
+# With previously computed soft labels (three seeds, each with train/val/test files)
+uv run muwave run prepare --teachers data/source/teacher_labels
 
-uv run --extra prep python scripts/preprocess_physionet_mi.py --raw $S/raw --out $S/processed
-uv run --extra prep python scripts/build_dataset.py   # trials + teacher labels (mean of seeds) -> data/physionet_mi/
+# Alternatively, rebuild from the official EDFs and pretrained REVE on a CUDA machine
+uv run muwave run crossfit
 ```
 
-`data/teachers/` is an archive of the teacher runs (checkpoints, logs, plots); no code reads it.
+`data/teachers/` holds archived teacher checkpoints, configs and metrics. The full-model
+adaptation, CPU benchmark and participant evaluations read the selected checkpoint from this archive.

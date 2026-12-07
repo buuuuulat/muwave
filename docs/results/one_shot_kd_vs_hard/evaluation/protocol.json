@@ -1,0 +1,38 @@
+{
+  "data": "data/physionet_mi",
+  "checkpoints": {
+    "eegnet-17k_pos-mlp_kd0.5_seed0": "runs/students_v2/eegnet-17k_pos-mlp_kd0.5/seed0",
+    "eegnet-17k_pos-mlp_kd0.5_seed1": "runs/students_v2/eegnet-17k_pos-mlp_kd0.5/seed1",
+    "eegnet-17k_pos-mlp_kd0.5_seed2": "runs/students_v2/eegnet-17k_pos-mlp_kd0.5/seed2",
+    "eegnet-17k_pos-mlp_hard_seed0": "runs/students_v2/eegnet-17k_pos-mlp_hard/seed0",
+    "eegnet-17k_pos-mlp_hard_seed1": "runs/students_v2/eegnet-17k_pos-mlp_hard/seed1",
+    "eegnet-17k_pos-mlp_hard_seed2": "runs/students_v2/eegnet-17k_pos-mlp_hard/seed2",
+    "eegnet-4k_pos-mlp_kd0.5_seed0": "runs/students_v2/eegnet-4k_pos-mlp_kd0.5/seed0",
+    "eegnet-4k_pos-mlp_kd0.5_seed1": "runs/students_v2/eegnet-4k_pos-mlp_kd0.5/seed1",
+    "eegnet-4k_pos-mlp_kd0.5_seed2": "runs/students_v2/eegnet-4k_pos-mlp_kd0.5/seed2",
+    "eegnet-4k_pos-mlp_hard_seed0": "runs/students_v2/eegnet-4k_pos-mlp_hard/seed0",
+    "eegnet-4k_pos-mlp_hard_seed1": "runs/students_v2/eegnet-4k_pos-mlp_hard/seed1",
+    "eegnet-4k_pos-mlp_hard_seed2": "runs/students_v2/eegnet-4k_pos-mlp_hard/seed2",
+    "eegnet-4k_pos-none_hard_seed0": "runs/students_v2/eegnet-4k_pos-none_hard/seed0",
+    "eegnet-4k_pos-none_hard_seed1": "runs/students_v2/eegnet-4k_pos-none_hard/seed1",
+    "eegnet-4k_pos-none_hard_seed2": "runs/students_v2/eegnet-4k_pos-none_hard/seed2"
+  },
+  "window": {
+    "start_sample": 0,
+    "stop_sample": 800,
+    "sfreq": 200
+  },
+  "draws": 20,
+  "seed": 0,
+  "steps": 1,
+  "rates": [
+    0.0001,
+    0.001,
+    0.01
+  ],
+  "feature_device": "cpu",
+  "adaptation_device": "cpu",
+  "batch_size": 8,
+  "threads": 4,
+  "torch_version": "2.10.0"
+}

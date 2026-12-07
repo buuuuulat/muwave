@@ -1,0 +1,4 @@
+[submodule "reve_eeg"]
+	path = reve_eeg
+	url = https://github.com/buuuuulat/reve_eeg.git
+	ignore = untracked

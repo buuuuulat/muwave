@@ -41,20 +41,21 @@ def summarize(log, batch_csv):
             if key in windows[m]:
                 raise ValueError(f"Duplicate window {m} {key}")
             windows[m][key] = r
-    if models != len(batch) or set(windows) != set(batch) or trials != 4 or repeats != 25:
+    if not models or models != len(batch) or set(windows) != set(batch) or trials != 4 or repeats != 25:
         raise ValueError("Unexpected models or protocol counts")
 
     result = []
+    reference_keys = set(checks[next(iter(windows))])
     for model, records in windows.items():
         edges = {"impulse_first", "impulse_last"}
         check = checks[model]
         trials_seen = set(check) - edges
-        if not edges <= check.keys() or len(trials_seen) != trials:
+        if not edges <= check.keys() or set(check) != reference_keys or len(trials_seen) != trials:
             raise ValueError(f"Missing input or boundary check for {model}")
         if set(records) != {(t, r) for t in trials_seen for r in range(-1, repeats)}:
             raise ValueError(f"Incomplete warm-up or timed replay for {model}")
-        if any(max(pair) > 1e-4 for pair in check.values()):
-            raise ValueError(f"Reference error exceeded tolerance for {model}")
+        if not all(0 <= error <= 1e-4 for pair in check.values() for error in pair):
+            raise ValueError(f"Invalid reference error for {model}")
         timed = [r for (_, repeat), r in records.items() if repeat >= 0]
         for r in records.values():
             logits = [float(r[f"logit{i}"]) for i in range(4)]
@@ -64,7 +65,7 @@ def summarize(log, batch_csv):
                 raise ValueError(f"Invalid window for {model}")
             if int(r["sequence_gaps"]) or int(r["queue_drops"]):
                 raise ValueError(f"Lost samples for {model}")
-            if max(float(r["batch_max_abs"]), float(r["torch_max_abs"])) > 1e-4:
+            if not all(0 <= float(r[field]) <= 1e-4 for field in ("batch_max_abs", "torch_max_abs")):
                 raise ValueError(f"Logit check failed for {model}")
         vals = [int(r["response_us"]) for r in timed]
         result.append(dict(
@@ -75,11 +76,13 @@ def summarize(log, batch_csv):
             max_start_lag_us=max(int(r["start_lag_us"]) for r in timed),
             max_next_deadline_overrun_us=max(int(r["next_deadline_overrun_us"]) for r in timed),
             max_release_lag_us=max(int(r["release_lag_us"]) for r in timed),
-            queue_drops=sum(int(r["queue_drops"]) for r in timed), sequence_gaps=sum(int(r["sequence_gaps"]) for r in timed),
+            queue_drops=sum(int(r["queue_drops"]) for r in timed),
+            sequence_gaps=sum(int(r["sequence_gaps"]) for r in timed),
             stream_batch_max_abs=max(float(r["batch_max_abs"]) for r in timed),
             stream_torch_max_abs=max(float(r["torch_max_abs"]) for r in timed),
             class_matches=sum(int(r["class_match"]) for r in timed),
-            impulse_batch_max_abs=max(check[e][0] for e in edges), impulse_torch_max_abs=max(check[e][1] for e in edges),
+            impulse_batch_max_abs=max(check[e][0] for e in edges),
+            impulse_torch_max_abs=max(check[e][1] for e in edges),
             **buffers[model],
         ))
     return result

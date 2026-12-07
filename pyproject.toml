@@ -3,17 +3,24 @@ name = "muwave"
 version = "0.1.0"
 description = "Distilling the REVE EEG foundation model into tiny students"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "buuuuulat", email = "shikhsaidov@proton.me" }
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "filelock>=4.2.10",
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
     "torch>=2.15.0",
 ]
 
+[project.scripts]
+muwave = "muwave.cli:main"
+
 [project.optional-dependencies]
+hub = ["huggingface-hub>=0.36.0,<2"]
 prep = [
     "lmdb>=3.0.0",
     "mne>=1.13.2",

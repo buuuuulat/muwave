@@ -182,14 +182,18 @@ def save(fig, path: Path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("exp_dir", type=Path)
-    exp_dir = parser.parse_args().exp_dir
+    parser.add_argument("--out", type=Path, help="Output directory (default: experiment directory)")
+    args = parser.parse_args()
+    exp_dir = args.exp_dir
+    out = args.out or exp_dir
+    out.mkdir(parents=True, exist_ok=True)
     with open(exp_dir / "summary.csv") as f:
         rows = list(csv.DictReader(f))
     seeds = "/".join(sorted({r["n_seeds"] for r in rows}))
     refs = teacher_references(exp_dir)
     with plt.rc_context(STYLE):
-        plot_lines(rows, seeds, exp_dir / "main_figure", refs)
-        plot_dots(rows, seeds, exp_dir / "main_dotplot", refs)
+        plot_lines(rows, seeds, out / "main_figure", refs)
+        plot_dots(rows, seeds, out / "main_dotplot", refs)
 
 
 if __name__ == "__main__":

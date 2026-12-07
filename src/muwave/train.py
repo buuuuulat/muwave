@@ -23,6 +23,7 @@ When the sweep ends, `muwave.summarize` aggregates the seeds into runs/<exp>/sum
 """
 
 import argparse
+import hashlib
 import itertools
 import json
 import math
@@ -32,13 +33,15 @@ import sys
 import time
 import warnings
 from pathlib import Path
+from tempfile import TemporaryDirectory, mkdtemp
 
 import numpy as np
 import torch
 import torch.nn.functional as F
+from filelock import FileLock
 
 from muwave import plots, summarize
-from muwave.data import Split, load_data, load_montage
+from muwave.data import Split, dataset_fingerprint, load_data, load_montage
 from muwave.metrics import classification_metrics, fit_temperature, softmax, teacher_agreement
 from muwave.models.students import STUDENTS, build_student, count_params, pos_modes
 
@@ -47,6 +50,41 @@ GRAD_CLIP = 1.0  # max gradient norm
 EVAL_BATCH = 256  # eegnet-68k needs about 2.3 GB per activation at this size
 TRAIN_EVAL_TRIALS = 2000  # train trials evaluated every epoch (in eval mode) to show the train/val gap
 EPOCH_METRICS = ("acc", "balanced_acc", "nll", "mean_max_prob")
+RECIPE_FIELDS = ("model", "pos", "alpha", "seed", *summarize.EXPERIMENT_FIELDS)
+
+
+def training_code_fingerprint() -> str:
+    root = Path(__file__).parent
+    digest = hashlib.sha256()
+    for name in ("train.py", "data.py", "models/students.py", "metrics.py", "montage.json"):
+        digest.update((root / name).read_bytes())
+    return digest.hexdigest()
+
+
+def validate_resume(run_dir: Path, config: dict):
+    previous = json.loads((run_dir / "config.json").read_text())
+    changed = [key for key in RECIPE_FIELDS if previous.get(key) != config[key]]
+    if changed:
+        raise ValueError(f"{run_dir}: cannot reuse this checkpoint ({', '.join(changed)}). "
+                         "Use a fresh --exp or explicitly --overwrite.")
+
+
+def install_run(stage: Path, run_dir: Path):
+    """Keep the former seed directory, including user artifacts, when installing a replacement."""
+    previous = None
+    if run_dir.exists():
+        archive = Path(mkdtemp(dir=run_dir.parent, prefix=f".previous-{run_dir.name}-"))
+        previous = archive / run_dir.name
+        run_dir.rename(previous)
+    try:
+        stage.rename(run_dir)
+    except OSError:
+        if previous is not None:
+            previous.rename(run_dir)
+            previous.parent.rmdir()
+        raise
+    if previous is not None:
+        print(f"Preserved previous run at {previous}")
 
 # EEGNet's 0.5 s temporal kernel has an even length (100 samples), which PyTorch pads asymmetrically
 warnings.filterwarnings("ignore", message="Using padding='same' with even kernel lengths")
@@ -289,16 +327,14 @@ def main():
         if pos in pos_modes(model)
     ]
     print(f"Experiment {exp_dir}: {len(grid)} runs on {args.device}")
-    if args.device == "mps":
-        print("WARNING: with torch 2.15 EEGNet outputs are wrong on MPS for batches of 32+ trials; use cuda or cpu")
+    if args.device == "mps" and any(model.startswith("eegnet") for model, *_ in grid):
+        sys.exit("EEGNet training uses batches affected by the documented MPS issue. Select --device cpu or cuda.")
 
     data, summary = load_data(args.data, limit=256 if args.smoke else None)
     if data["train"].teacher is None and any(args.alpha):
         sys.exit("This dataset has only ground-truth labels. Set --alpha 0 for supervised training.")
-    refs = args.data / "teacher_references.json"
-    if refs.exists():
-        exp_dir.mkdir(parents=True, exist_ok=True)
-        (exp_dir / refs.name).write_text(refs.read_text())
+    if not grid:
+        sys.exit("No supported model/position combinations in this sweep")
     print("\n".join(summary))
     data = {name: split.to(args.device) for name, split in data.items()}
     montage = load_montage().to(args.device)
@@ -308,18 +344,36 @@ def main():
     shared = {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}
     shared = {key: shared[key] for key in shared if key not in ("models", "pos", "alpha", "seeds", "overwrite")}
     shared.update(command=" ".join(sys.argv), git_commit=git_commit(), torch=torch.__version__)
+    shared.update(dataset_sha256=dataset_fingerprint(args.data), training_code_sha256=training_code_fingerprint())
     for i, (model, pos, alpha, seed) in enumerate(grid, 1):
         run = f"{model}_pos-{pos}_{target_name(alpha)}"
         run_dir = exp_dir / run / f"seed{seed}"
-        if (run_dir / "metrics.json").exists() and not args.overwrite:
-            print(f"[{i}/{len(grid)}] {run} seed {seed}: already finished, skipping")
-            continue
-        print(f"\n[{i}/{len(grid)}] ", end="")
-        config = {"run": run, "model": model, "pos": pos, "alpha": alpha, "target": target_name(alpha), "seed": seed}
-        train_run(run_dir, {**config, **shared}, data, montage, args)
+        config = dict(shared, run=run, model=model, pos=pos, alpha=alpha, target=target_name(alpha), seed=seed)
+        run_dir.parent.mkdir(parents=True, exist_ok=True)
+        with FileLock(run_dir.parent / f".seed{seed}.lock", timeout=0):
+            if (run_dir / "metrics.json").exists() and not args.overwrite:
+                validate_resume(run_dir, config)
+                print(f"[{i}/{len(grid)}] {run} seed {seed}: already finished, skipping")
+                continue
+            with FileLock(exp_dir / ".summary.lock"):
+                summarize.validate_experiment(exp_dir, config, replacing=run_dir)
+            print(f"\n[{i}/{len(grid)}] ", end="")
+            with TemporaryDirectory(dir=run_dir.parent, prefix=f".seed{seed}-") as tmp:
+                stage = Path(tmp) / "new"
+                train_run(stage, config, data, montage, args)
+                # Another seed may have finished during training.
+                with FileLock(exp_dir / ".summary.lock"):
+                    summarize.validate_experiment(exp_dir, config, replacing=run_dir)
+                    install_run(stage, run_dir)
 
     print()
-    summarize.main([str(exp_dir)])
+    with FileLock(exp_dir / ".summary.lock"):
+        summarize.validate_experiment(exp_dir, shared)
+        refs = args.data / "teacher_references.json"
+        # A previous sweep in this directory may have used a different cohort.
+        current_refs = json.loads(refs.read_text()) if refs.is_file() else {}
+        (exp_dir / refs.name).write_text(json.dumps(current_refs, indent=2) + "\n")
+        summarize.main([str(exp_dir)])
 
 
 if __name__ == "__main__":

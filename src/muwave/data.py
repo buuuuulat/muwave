@@ -3,6 +3,7 @@
 The whole dataset is loaded into memory as tensors (2 GB), so training needs no DataLoader.
 """
 
+import hashlib
 import json
 import pickle
 from dataclasses import dataclass
@@ -23,6 +24,17 @@ def trial_window(root: Path) -> dict[str, int]:
     """Cue-relative sample indices. The original release predates window.json."""
     path = root / "window.json"
     return json.loads(path.read_text()) if path.exists() else {"start_sample": 0, "stop_sample": 800, "sfreq": 200}
+
+
+def dataset_fingerprint(root: Path) -> str:
+    """Identify a prepared dataset by window and contents, independently of its location."""
+    digest = hashlib.sha256(json.dumps(trial_window(root), sort_keys=True).encode())
+    names = [f"{s}.npz" for s in SPLITS] if (root / "train.npz").exists() else ["data.mdb"]
+    for name in names:
+        with (root / name).open("rb") as f:
+            digest.update(name.encode())
+            digest.update(hashlib.file_digest(f, "sha256").digest())
+    return digest.hexdigest()
 
 
 @dataclass
@@ -56,12 +68,17 @@ def electrode_names() -> list[str]:
 
 def load_split(path: Path, limit: int | None = None) -> Split:
     """Reads one split written by scripts/build_dataset.py; `limit` keeps an evenly spaced subset of trials."""
-    z = np.load(path)
-    rows = slice(None) if limit is None else np.linspace(0, len(z["y"]) - 1, limit).astype(int)
-    x = torch.from_numpy(z["x"][rows])
-    return Split(
-        x.div_(SCALE), torch.from_numpy(z["y"][rows]), z["keys"][rows].tolist(), torch.from_numpy(z["teacher"][rows])
-    )
+    with np.load(path) as z:
+        labels = z["y"]
+        rows = (slice(None) if limit is None or limit >= len(labels)
+                else np.linspace(0, len(labels) - 1, limit, dtype=int))
+        x = torch.from_numpy(z["x"][rows])
+        return Split(
+            x.div_(SCALE),
+            torch.from_numpy(labels[rows]),
+            z["keys"][rows].tolist(),
+            torch.from_numpy(z["teacher"][rows]),
+        )
 
 
 def read_lmdb_split(lmdb_path: Path, split: str, limit: int | None = None) -> tuple[np.ndarray, np.ndarray, list[str]]:
@@ -114,6 +131,10 @@ def check_data(splits: dict[str, Split]):
     train = splits["train"]
     n_classes = train.teacher.shape[1] if train.teacher is not None else 4
     for name, split in splits.items():
+        if split.y.shape != (len(split),) or split.x.ndim != 3 or split.x.shape[0] != len(split):
+            raise ValueError(f"{name}: signal, label and trial key counts must agree")
+        if split.teacher is not None and split.teacher.shape != (len(split), n_classes):
+            raise ValueError(f"{name}: expected one {n_classes}-class teacher distribution per trial")
         if split.x.shape[1:] != train.x.shape[1:]:
             raise ValueError(f"{name}: trial shape {tuple(split.x.shape[1:])} differs from train")
         if not torch.isfinite(split.x).all():

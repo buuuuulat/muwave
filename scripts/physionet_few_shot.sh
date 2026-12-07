@@ -2,9 +2,17 @@
 # Run the registered 0–4 s sensitivity analysis, resuming completed participant files on retry.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+usage() { echo "Usage: bash scripts/physionet_few_shot.sh [OUTPUT_ROOT [mps|cpu]]"; }
+case "${1:-}" in
+    -h|--help) usage; exit 0 ;;
+    --) shift ;;
+    -*) usage >&2; exit 2 ;;
+esac
+if (($# > 2)); then usage >&2; exit 2; fi
 py=reve_eeg/.venv/bin/python
 out=${1:-runs/few_shot_0s4s_mps}
 device=${2:-mps}
+case "$device" in mps|cpu) ;; *) usage >&2; exit 2 ;; esac
 runs=(runs/students_v2/eegnet-17k_pos-mlp_kd0.5/seed0
       runs/students_v2/eegnet-4k_pos-mlp_kd0.5/seed2
       data/teachers/physio_mixup_last_ft10/seed0)
