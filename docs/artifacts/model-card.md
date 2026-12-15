@@ -10,6 +10,8 @@ tags:
 
 # MuWave PhysioNet-MI checkpoints
 
+[MuWave on GitHub](https://github.com/buuuuulat/muwave) · [PhysioNet-MI dataset](https://huggingface.co/datasets/buuuuulat/muwave-physionet-mi) · [Results gallery](https://github.com/buuuuulat/muwave/blob/main/docs/results/README.md)
+
 These research checkpoints classify four imagined movements from a 0–4 s EEG window (64 channels at 200 Hz). Labels 0–3 correspond to left fist, right fist, both fists and both feet. Cue-related eye movements can influence accuracy.
 
 ![Test balanced accuracy against parameter count for EEGNet and MiniREVE, with REVE teacher reference scores](./figures/main_figure.png)
@@ -24,7 +26,7 @@ Each point shows the mean across three training seeds. Error bars show one stand
 
 ## Run a checkpoint
 
-From the [MuWave checkout](https://github.com/buuuuulat/muwave), download the prepared [dataset](https://huggingface.co/datasets/buuuuulat/muwave-physionet-mi) and a single student. Use a Hub login with read access.
+From the [MuWave checkout](https://github.com/buuuuulat/muwave#quickstart), download the prepared dataset and the EEGNet-17k checkpoint, then run one-shot evaluation on CPU.
 
 ```sh
 uv run --extra hub muwave download buuuuulat/muwave-physionet-mi
@@ -36,6 +38,6 @@ The board benchmark uses the above EEGNet-17k and `students/eegnet-4k_pos-mlp_kd
 
 ## License
 
-- **Teachers and cross-fit checkpoints** (`teachers/`, `crossfit/`). MuWave adapted REVE-Base by linear probing and fine-tuning on PhysioNet EEGMMIDB. The upstream model is by the BRAIN team at IMT Atlantique and collaborators. The training records identify the model but omit its exact Hub revision. The historical terms require permission to redistribute weights or derivatives. Public redistribution of these checkpoints is pending confirmation of the applicable terms. [REVE-Base](https://huggingface.co/brain-bzh/reve-base) · [Archived historical terms](https://huggingface.co/buuuuulat/muwave-models/blob/main/notices/REVE-historical-model-card.md) · [Archived REVE Responsible Use License](https://huggingface.co/buuuuulat/muwave-models/blob/main/notices/REVE-LICENSE.md)
+- **Teachers and cross-fit checkpoints** (`teachers/`, `crossfit/`). MuWave adapted REVE-Base by linear probing and fine-tuning on PhysioNet EEGMMIDB. The upstream model is by the BRAIN team at IMT Atlantique and collaborators. The training records identify the model but omit its exact Hub revision. The historical terms require permission to redistribute weights or derivatives. MuWave has not confirmed which redistribution terms apply to these teacher checkpoints. [REVE-Base](https://huggingface.co/brain-bzh/reve-base) · [Archived historical terms](https://huggingface.co/buuuuulat/muwave-models/blob/main/notices/REVE-historical-model-card.md) · [Archived REVE Responsible Use License](https://huggingface.co/buuuuulat/muwave-models/blob/main/notices/REVE-LICENSE.md)
 - **Student checkpoints** (`students/`). MuWave releases all 42 EEGNet and MiniREVE student checkpoints under the MIT license. All students were trained from scratch. Twelve used imagery labels alone and thirty used REVE teacher predictions during training. Include the MIT notice when redistributing the weights. [Student weights license](https://huggingface.co/buuuuulat/muwave-models/blob/main/students/LICENSE) · [Training data and citation](https://physionet.org/content/eegmmidb/1.0.0/)
 - **Software.** The MuWave training and evaluation code is available under the MIT license. [MuWave software license](https://github.com/buuuuulat/muwave/blob/main/LICENSE)

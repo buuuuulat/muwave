@@ -23,9 +23,9 @@ To package the Python code, run `uv build`. It writes a wheel and source archive
 
 ## Prepare data and train
 
-To train on the prepared 0–4 s splits, use `uv run --extra hub muwave download buuuuulat/muwave-physionet-mi` with read access to the private Hugging Face dataset. Add `--revision COMMIT` to select a specific release. The other route builds the splits from the PhysioNet recordings and three sets of teacher targets. [Quickstart](../README.md#quickstart) · [Release files](artifacts.md)
+To train on the prepared 0–4 s splits, download the [PhysioNet-MI dataset](https://huggingface.co/datasets/buuuuulat/muwave-physionet-mi) with `uv run --extra hub muwave download buuuuulat/muwave-physionet-mi`. Add `--revision COMMIT` to select a specific release. The other route builds the splits from the PhysioNet recordings and three sets of teacher targets. [Quickstart](../README.md#quickstart) · [Release files](artifacts.md)
 
-Each recipe below follows `uv run muwave run`. Teachers use REVE-Base and its electrode positions on a Linux/CUDA machine. The launchers prepare the locked environments. Request access to the model before starting. Student recipes use an existing dataset and default to CUDA. Full training recipes can take hours. [REVE setup and assets](reve.md)
+Each recipe below follows `uv run muwave run`. Teachers use REVE-Base and its electrode positions on a Linux/CUDA machine. The launchers prepare the locked environments. Check access to the upstream [REVE-Base weights](https://huggingface.co/brain-bzh/reve-base) before training teachers. Student recipes use an existing dataset and default to CUDA. Full training recipes can take hours. [REVE setup and assets](reve.md)
 
 | Recipe | Inputs and result |
 | --- | --- |

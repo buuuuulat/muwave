@@ -1,5 +1,7 @@
 # MuWave
 
+[PhysioNet-MI dataset](https://huggingface.co/datasets/buuuuulat/muwave-physionet-mi) · [Model weights](https://huggingface.co/buuuuulat/muwave-models) · [Results gallery](docs/results/README.md)
+
 MuWave distills REVE-Base, a 69-million-parameter EEG model, into small classifiers for four motor imagery tasks on PhysioNet-MI. The repository includes the training code, a pinned fork of the REVE teacher, and an ESP32-S3 inference benchmark.
 
 ## Quickstart
@@ -21,13 +23,10 @@ uv run --extra prep muwave verify      # regression tests
 uv run muwave list                    # browse available commands
 ```
 
-**Run a student on the prepared data.** Access to the prepared splits requires a Hugging Face account with read permission on the private dataset. Sign in once from the checkout. The download installs the prepared 0–4 s splits and teacher targets in `data/physionet_mi/` (about 1.9 GiB). The smoke run trains one model for two epochs on a subset. Its metrics and summary are written to `runs/quickstart/`.
+**Run a student on the prepared data.** You can download the dataset and model weights without a Hugging Face account. The first command installs the 0–4 s splits and teacher targets in `data/physionet_mi/` (about 1.9 GiB). The smoke run trains one model for two epochs on a subset. Its metrics and summary are written to `runs/quickstart/`.
 
 ```sh
-export HF_HOME="$PWD/.cache/huggingface"
-uv run --extra hub hf auth login
-MUWAVE_HF_REPO=buuuuulat/muwave-physionet-mi
-uv run --extra hub muwave download "$MUWAVE_HF_REPO" --revision 2c2deef6e7ed6cac8454cf3b739f984741582443
+uv run --extra hub muwave download buuuuulat/muwave-physionet-mi --revision 2c2deef6e7ed6cac8454cf3b739f984741582443
 uv run muwave train --smoke --device cpu --models eegnet-4k --pos mlp --alpha 0.5 --exp quickstart
 ```
 
@@ -39,7 +38,7 @@ uv run muwave run prepare --teachers data/source/teacher_labels
 
 To generate the labels from scratch, run `uv run muwave run crossfit` on a Linux/CUDA machine with access to the REVE weights. This trains 15 teachers and prepares the student data. [Teacher setup](docs/reve.md) · [Data and download guide](docs/artifacts.md)
 
-**Use a trained student.** With access to the private model repository, download the checkpoint used for the EEGNet-17k board benchmark. The archive also contains EEGNet-4k, the full student sweep, three baseline teachers and fifteen cross-fitting teachers. [Model archive](https://huggingface.co/buuuuulat/muwave-models) · [Dataset](https://huggingface.co/datasets/buuuuulat/muwave-physionet-mi)
+**Use a trained student.** Download the EEGNet-17k checkpoint used for the ESP32-S3 benchmark. The [model archive](https://huggingface.co/buuuuulat/muwave-models/tree/main) contains all 42 student checkpoints, three baseline teachers and fifteen cross-fitting teachers.
 
 ```sh
 uv run --extra hub hf download buuuuulat/muwave-models --revision b6643ae310334f62a1438a0fe5a2cd056f27b253 \
